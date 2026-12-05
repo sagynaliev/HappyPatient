@@ -22,5 +22,6 @@ import "./appScreens.css";
 import "./profilePage.css";
 import "./medicalHistory.css";
 import "./frontDesk.css";
+import "./onboarding.css";
 import "./global.css";
 import "./redesign.css";

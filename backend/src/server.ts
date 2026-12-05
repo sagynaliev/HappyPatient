@@ -1,11 +1,8 @@
-import { installAppClock } from './clock';
-// Before anything handles a request: all time checks read the shiftable app clock.
-installAppClock();
 import { app } from './app';
 import { config } from './config';
 import { prisma } from './prisma';
 import { releaseUnattendedSlots, sendUpcomingReminders } from './appointmentLifecycle';
-import { runDailyIntegrityIfDue } from './adminOperations';
+import { retryPendingEmails } from './emailDelivery';
 
 const server = app.listen(config.PORT, () => console.log(`API listening on ${config.PORT}`));
 
@@ -23,7 +20,7 @@ function every(name: string, intervalMs: number, job: () => Promise<unknown>) {
 const timers = [
   every('Unattended slot release', config.SLOT_RELEASE_INTERVAL_MS, releaseUnattendedSlots),
   every('Visit reminders', config.REMINDER_INTERVAL_MS, sendUpcomingReminders),
-  every('Daily integrity check', config.INTEGRITY_INTERVAL_MS, runDailyIntegrityIfDue),
+  every('Email delivery retry', config.REMINDER_INTERVAL_MS, retryPendingEmails),
 ];
 // One failed background promise must not take the API down for everyone.
 process.on('unhandledRejection', (reason: unknown) => console.error('Unhandled rejection', { name: reason instanceof Error ? reason.name : typeof reason }));

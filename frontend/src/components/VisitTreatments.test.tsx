@@ -25,7 +25,7 @@ describe("treatments in the visit timeline", () => {
   it("adds treatments from a searchable list with quantities, groups the doctor's specialty first, and removes them", async () => {
     vi.spyOn(authApi, "visitTreatments").mockResolvedValue({ editable: true, available: [ecg, dressing], added: [knee] });
     let next = 1;
-    vi.spyOn(authApi, "addVisitTreatment").mockImplementation(async (_slot, key) => ({ treatment: { id: `t${next++}`, code: null, name: key === "ecg-1" ? "Electrocardiogram" : "Wound dressing", amountKzt: key === "ecg-1" ? 5000 : 2000, createdAt: "2026-11-14T10:05:00Z" } }));
+    vi.spyOn(authApi, "addVisitTreatment").mockImplementation(async (_slot, key, quantity=1) => ({ treatment: { id: `t${next++}`, code: null, name: key === "ecg-1" ? "Electrocardiogram" : "Wound dressing", quantity,unitPriceKzt:key === "ecg-1"?5000:2000,amountKzt:quantity*(key === "ecg-1" ? 5000 : 2000), createdAt: "2026-11-14T10:05:00Z" } }));
     vi.spyOn(authApi, "removeVisitTreatment").mockResolvedValue(undefined);
     render(<Harness />);
     const block = await screen.findByRole("article", { name: "Treatments in this visit" });
@@ -43,8 +43,8 @@ describe("treatments in the visit timeline", () => {
     expect(within(dialog).getByText("2 selected · 4,000 KZT")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
 
-    await waitFor(() => expect(authApi.addVisitTreatment).toHaveBeenCalledTimes(2));
-    expect(authApi.addVisitTreatment).toHaveBeenCalledWith("visit-1", "dressing");
+    await waitFor(() => expect(authApi.addVisitTreatment).toHaveBeenCalledTimes(1));
+    expect(authApi.addVisitTreatment).toHaveBeenCalledWith("visit-1", "dressing",2);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(await within(block).findByText("12,500 KZT", { selector: "strong" })).toBeTruthy();
 
@@ -53,7 +53,7 @@ describe("treatments in the visit timeline", () => {
     expect(await within(block).findByText("4,000 KZT", { selector: "strong" })).toBeTruthy();
   });
 
-  it("refreshes the catalog when opening the dialog after an administrator adds a treatment", async () => {
+  it("refreshes the catalog when opening the dialog after an manager adds a treatment", async () => {
     vi.spyOn(authApi, "visitTreatments")
       .mockResolvedValueOnce({ editable: true, available: [], added: [] })
       .mockResolvedValueOnce({ editable: true, available: [ecg], added: [] });

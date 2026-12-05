@@ -1,173 +1,18 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
-import { AdminUserRecord, authApi, Role } from "../lib/api";
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { api } from '../lib/api';
+import { Icon } from '../components/Icons';
+import '../styles/adminOperations.css';
 
-const defaultForm = { firstName: "", lastName: "", email: "", phone: "", role: "PATIENT" as Role, status: "active" as "active" | "inactive" };
-
-export default function AdminUsersPage() {
-  const [users, setUsers] = useState<AdminUserRecord[]>([]);
-  const [search, setSearch] = useState("");
-  const [role, setRole] = useState<"ALL" | Role>("ALL");
-  const [status, setStatus] = useState<"ALL" | "active" | "inactive">("ALL");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [draft, setDraft] = useState(defaultForm);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-
-  const load = async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const result = await authApi.adminUsers({
-        role: role === "ALL" ? undefined : role,
-        status: status === "ALL" ? undefined : status,
-        q: search.trim() || undefined,
-      });
-      setUsers(result.users);
-      if (!selectedId && result.users[0]) setSelectedId(result.users[0].id);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to load users.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const selectedUser = useMemo(() => users.find((user) => user.id === selectedId) ?? users[0] ?? null, [selectedId, users]);
-
-  useEffect(() => {
-    void load();
-  }, [role, status]);
-
-  useEffect(() => {
-    if (!selectedUser) return;
-    setDraft({
-      firstName: selectedUser.firstName,
-      lastName: selectedUser.lastName,
-      email: selectedUser.email,
-      phone: selectedUser.phone ?? "",
-      role: selectedUser.role,
-      status: selectedUser.status ?? "active",
-    });
-  }, [selectedUser]);
-
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    if (!selectedUser) return;
-    setSaving(true);
-    setError("");
-    try {
-      await authApi.patchAdminUser(selectedUser.id, {
-        firstName: draft.firstName,
-        lastName: draft.lastName,
-        email: draft.email,
-        phone: draft.phone || null,
-        role: draft.role,
-        status: draft.status,
-      });
-      await load();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to update this user.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <div className="admin-page">
-      <header className="admin-header-panel admin-header-split">
-        <div>
-          <p className="admin-eyebrow">Account management</p>
-          <h1>Users</h1>
-        </div>
-        <p className="admin-subtitle">Manage accounts and role access with clear confirmation.</p>
-      </header>
-
-      <section className="admin-panel admin-toolbar">
-        <div className="admin-field admin-field-search">
-          <label htmlFor="admin-user-search">Search users</label>
-          <input id="admin-user-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name or email" />
-        </div>
-        <div className="admin-field">
-          <label htmlFor="admin-role-filter">Role</label>
-          <select id="admin-role-filter" value={role} onChange={(event) => setRole(event.target.value as "ALL" | Role)}>
-            <option value="ALL">All roles</option>
-            <option value="PATIENT">Patient</option>
-            <option value="DOCTOR">Doctor</option>
-            <option value="ADMIN">Admin</option>
-          </select>
-        </div>
-        <div className="admin-field">
-          <label htmlFor="admin-status-filter">Account status</label>
-          <select id="admin-status-filter" value={status} onChange={(event) => setStatus(event.target.value as "ALL" | "active" | "inactive")}>
-            <option value="ALL">All statuses</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </select>
-        </div>
-        <button className="admin-primary-button" type="button" onClick={() => void load()}>Apply</button>
-      </section>
-
-      {error && <div className="admin-alert" role="alert">{error}</div>}
-
-      <section className="admin-two-column">
-        <div className="admin-panel admin-table-panel">
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Role</th>
-                <th>Account status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan={5}>Loading users…</td></tr>
-              ) : users.length === 0 ? (
-                <tr><td colSpan={5}>No users found.</td></tr>
-              ) : (
-                users.map((user) => (
-                  <tr key={user.id} onClick={() => setSelectedId(user.id)} className={selectedUser?.id === user.id ? "is-selected" : ""}>
-                    <td>{user.firstName} {user.lastName}</td>
-                    <td>{user.email}</td>
-                    <td>{user.role}</td>
-                    <td><span className={`admin-status ${user.status === "inactive" ? "admin-status-muted" : "admin-status-active"}`}>{user.status ?? "active"}</span></td>
-                    <td><button className="admin-link-button" type="button">View · Edit</button></td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <aside className="admin-panel admin-inspector">
-          {selectedUser ? (
-            <form onSubmit={handleSubmit}>
-              <div className="admin-panel-header">
-                <h2>Edit user</h2>
-              </div>
-              <div className="admin-form-grid">
-                <label className="admin-field"><span>First name</span><input value={draft.firstName} onChange={(event) => setDraft((current) => ({ ...current, firstName: event.target.value }))} /></label>
-                <label className="admin-field"><span>Last name</span><input value={draft.lastName} onChange={(event) => setDraft((current) => ({ ...current, lastName: event.target.value }))} /></label>
-                <label className="admin-field"><span>Email</span><input type="email" value={draft.email} onChange={(event) => setDraft((current) => ({ ...current, email: event.target.value }))} /></label>
-                <label className="admin-field"><span>Phone</span><input type="tel" value={draft.phone} onChange={(event) => setDraft((current) => ({ ...current, phone: event.target.value }))} /></label>
-                <label className="admin-field"><span>Role</span><select value={draft.role} onChange={(event) => setDraft((current) => ({ ...current, role: event.target.value as Role }))}><option value="PATIENT">Patient</option><option value="DOCTOR">Doctor</option><option value="ADMIN">Admin</option></select></label>
-                <label className="admin-field"><span>Account status</span><select value={draft.status} onChange={(event) => setDraft((current) => ({ ...current, status: event.target.value as "active" | "inactive" }))}><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
-              </div>
-              <p className="admin-muted">Masked IIN: {selectedUser.maskedIin ?? "••••••••••42"}</p>
-              <label className="admin-field admin-field-wide"><span>Change reason</span><textarea value="Validation request from account owner." readOnly /></label>
-              <div className="admin-action-row">
-                <button className="admin-secondary-button" type="button">Discard</button>
-                <button className="admin-primary-button" type="submit" disabled={saving}>{saving ? "Saving…" : "Review changes"}</button>
-              </div>
-            </form>
-          ) : (
-            <p className="admin-muted">Select a user to review.</p>
-          )}
-          <div className="admin-info-banner">Role assignment updates require a documented reason and should be reviewed before change approval.</div>
-        </aside>
-      </section>
-    </div>
-  );
+type Person={id:string;firstName:string;lastName:string;email:string;phone:string|null;role:'PATIENT'|'DOCTOR';maskedIin:string|null;doctor?:{verificationStatus:string;category:{name:string};city:string|null;clinicName:string|null;streetAddress:string|null;office:string|null}|null};
+export default function AdminUsersPage(){
+  const [people,setPeople]=useState<Person[]>([]),[role,setRole]=useState('ALL'),[search,setSearch]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState('');
+  const load=useCallback(async()=>{setLoading(true);try{const r=await api<{users:Person[]}>('/manager/users');setPeople(r.users);setError('');}catch(e){setError(e instanceof Error?e.message:'Could not load the directory.');}finally{setLoading(false);}},[]);
+  useEffect(()=>{void load();},[load]);
+  const visible=people.filter(p=>(role==='ALL'||p.role===role)&&[p.firstName,p.lastName,p.email,p.phone??'',p.doctor?.category.name??''].join(' ').toLowerCase().includes(search.toLowerCase().trim()));
+  return <div className="admin-page manager-directory-page"><header className="ob-page-head"><div><p className="ob-eyebrow">People</p><h1>Patient & doctor directory</h1><p className="ob-muted">Find contact and practice details across the platform.</p></div><Link className="ob-button secondary" to="/manager/doctors">Review doctor applications</Link></header>
+    <div className="ob-review-toolbar"><label className="ob-search"><Icon name="search" size={18}/><input aria-label="Search directory" placeholder="Search name, email, phone or specialty" value={search} onChange={e=>setSearch(e.target.value)}/></label><label className="ob-field"><span className="sr-only">Role</span><select aria-label="Role" value={role} onChange={e=>setRole(e.target.value)}><option value="ALL">Patients & doctors</option><option value="PATIENT">Patients</option><option value="DOCTOR">Doctors</option></select></label><span className="ob-muted" role="status">{visible.length} people</span></div>
+    {error&&<div className="ob-alert" role="alert">{error}<button onClick={()=>void load()}>Retry</button></div>}
+    <section className="ob-card"><div className="table-wrap"><table className="admin-table"><thead><tr><th>Name</th><th>Contact</th><th>Role</th><th>Specialty & verification</th><th>Practice address</th></tr></thead><tbody>{visible.map(p=><tr key={p.id}><td><strong>{p.firstName} {p.lastName}</strong><small>{p.maskedIin?'IIN '+p.maskedIin:''}</small></td><td><a href={'mailto:'+p.email}>{p.email}</a>{p.phone&&<small><a href={'tel:'+p.phone}>{p.phone}</a></small>}</td><td>{p.role==='DOCTOR'?'Doctor':'Patient'}</td><td>{p.doctor?<>{p.doctor.category.name}<small>{p.doctor.verificationStatus==='APPROVED'?'Approved':p.doctor.verificationStatus==='PENDING'?'Pending review':'Rejected'}</small></>:'—'}</td><td>{p.doctor?[p.doctor.city,p.doctor.clinicName,p.doctor.streetAddress,p.doctor.office].filter(Boolean).join(', ')||'Not set yet':'—'}</td></tr>)}</tbody></table></div>{loading?<p className="ob-empty" role="status">Loading people…</p>:!visible.length&&<p className="ob-empty">No people match these filters.</p>}</section>
+  </div>;
 }

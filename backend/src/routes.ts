@@ -1,8 +1,10 @@
+import { timingSafeEqual } from 'node:crypto';
+import { retryPendingEmails } from './emailDelivery';
+import { bookingSnapshot, clearBookingSnapshot, visitPlaceSnapshot } from './bookingSnapshot';
 import { getWalkInSlotStatus, NO_CHECKIN_GRACE_MS } from './visitTime';
 import { medicalHistoryRouter, NOTE_WINDOW_MS } from './medicalHistory';
-import { resolvePricingRule, calculateParkingCost, calculateVisitCost, PricingRule, consultationKey, ConsultationChannel, VisitKind, RULE_CONSULTATION_TYPES } from './pricing';
-import { describeSamples, getAdminStatistics, IntegrityCheck, runAndStoreIntegrity } from './adminOperations';
-import { clockOffsetMs, realNow, setClockOffset, timeControlEnabled } from './clock';
+import { resolvePricingRule, calculateVisitCost, PricingRule, consultationKey, ConsultationChannel, VisitKind, RULE_CONSULTATION_TYPES } from './pricing';
+import { getAdminStatistics } from './adminOperations';
 import { releaseUnattendedSlots, sendUpcomingReminders } from './appointmentLifecycle';
 import { brandedEmail } from './email/layout';
 import { appointmentEmail } from './email/appointment';
@@ -13,7 +15,7 @@ import { prisma } from './prisma';
 import { comparePassword, hashPassword, hashToken, isLegacyHash, randomToken, randomVerificationCode, signToken } from './auth';
 import { rateLimit } from './rateLimit';
 import { config } from './config';
-import { requireAuth, requireRole } from './middleware';
+import { requireAuth, requireRole, requireApprovedDoctor } from './middleware';
 import { bookingSchema, cancelSchema, doctorLocationSchema, officeSchema, registrationSchema, loginSchema, profileUpdateSchema, recoverySchema, resetSchema, scheduleBatchSchema, scheduleDateSchema, slotUpdateSchema, verificationCodeSchema, walkInLookupSchema, walkInRegistrationSchema, isValidIin } from './validation';
 import { Resend } from 'resend';
 import { clinicDateBounds, generateScheduleSlots, localDateAt, localTimeToUtc } from './schedule';
@@ -25,8 +27,8 @@ class WalkInConflict extends Error {}
 const router = Router();
 router.use(medicalHistoryRouter);
 const parsed = <T>(schema: { parse: (v: unknown) => T }, body: unknown) => schema.parse(body);
-const publicUser = (u: { id: string; email: string; firstName: string; lastName: string; role: Role; phone: string | null }) =>
-  ({ id: u.id, email: u.email, firstName: u.firstName, lastName: u.lastName, role: u.role, phone: u.phone });
+const publicUser = (u: { id: string; email: string; firstName: string; lastName: string; role: Role; phone: string | null; doctor?: { verificationStatus: string } | null }) =>
+  ({ id: u.id, email: u.email, firstName: u.firstName, lastName: u.lastName, role: u.role, phone: u.phone, doctorVerificationStatus: u.doctor?.verificationStatus ?? null });
 export const appointmentReference = (slotId: string) => `HP-${slotId.slice(-8).toUpperCase()}`;
 const emailKey = (req: Request) => (typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '');
 // Per address + account for guessing; a wider per-address cap for scripted floods of the hashing endpoints.
@@ -47,7 +49,7 @@ router.post('/auth/register', authFloodLimit, async (req, res) => {
 
 router.post('/auth/login', authFloodLimit, signInLimit, async (req, res) => {
   const input = parsed(loginSchema, req.body);
-  const user = await prisma.user.findUnique({ where: { email: input.email } });
+  const user = await prisma.user.findUnique({ where: { email: input.email }, include: { doctor: { select: { verificationStatus: true } } } });
   if (!user || !(await comparePassword(input.password, user.passwordHash))) return res.status(401).json({ error: 'Invalid email or password' });
   // Old bcrypt hash and the password is known to be right: store it in the current format. A failure here must not block sign-in.
   if (isLegacyHash(user.passwordHash)) void hashPassword(input.password).then((passwordHash) => prisma.user.update({ where: { id: user.id }, data: { passwordHash } })).catch(() => undefined);
@@ -116,7 +118,7 @@ router.post('/auth/reset-password', authFloodLimit, async (req, res) => {
   const record = await prisma.resetToken.findFirst({ where: { tokenHash: hashToken(token), usedAt: null, expiresAt: { gt: new Date() } }, include: { user: true } });
   if (!record) return res.status(400).json({ error: 'Invalid or expired reset token' });
   await prisma.$transaction([prisma.user.update({ where: { id: record.userId }, data: { passwordHash: await hashPassword(password) } }), prisma.resetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } })]);
-  void notifyUser({ userId: record.userId, type: 'PASSWORD_CHANGED', subject: 'Your password was changed', message: `Your HappyPatient password was changed on ${formatAlmaty(new Date())}. If this was not you, contact the clinic administrator.` });
+  void notifyUser({ userId: record.userId, type: 'PASSWORD_CHANGED', subject: 'Your password was changed', message: `Your HappyPatient password was changed on ${formatAlmaty(new Date())}. If this was not you, contact the clinic manager.` });
   res.json({ message: 'Password has been reset' });
 });
 
@@ -134,14 +136,16 @@ const maskedProfile = (user: { id: string; email: string; firstName: string; las
 router.get('/me', requireAuth, async (req, res) => {
   const user = await prisma.user.findUnique({ where: { id: req.user!.id }, select: profileSelect });
   if (!user) return res.status(404).json({ error: 'Account not found.' });
-  res.json({ user: maskedProfile(user) });
+  const doctor = user.role === Role.DOCTOR ? await prisma.doctor.findUnique({ where: { userId: user.id }, select: { verificationStatus: true } }) : null;
+  res.json({ user: { ...maskedProfile(user), doctorVerificationStatus: doctor?.verificationStatus ?? null } });
 });
 router.patch('/me', requireAuth, async (req, res) => {
   const input = parsed(profileUpdateSchema, req.body);
   const user = await prisma.user.update({ where: { id: req.user!.id }, data: input, select: profileSelect });
   const changed = Object.keys(input).map((key) => ({ firstName: 'first name', lastName: 'last name', phone: 'phone number' }[key] ?? key));
   if (changed.length) void notifyUser({ userId: user.id, type: 'PROFILE_UPDATED', subject: 'Profile updated', message: `Your ${changed.join(', ')} ${changed.length > 1 ? 'were' : 'was'} updated.` });
-  res.json({ user: maskedProfile(user) });
+  const doctor = user.role === Role.DOCTOR ? await prisma.doctor.findUnique({ where: { userId: user.id }, select: { verificationStatus: true } }) : null;
+  res.json({ user: { ...maskedProfile(user), doctorVerificationStatus: doctor?.verificationStatus ?? null } });
 });
 router.get('/me/appointments', requireAuth, requireRole(Role.PATIENT), async (req, res) => {
   const [appointments, cancelledRows, missed] = await Promise.all([
@@ -149,7 +153,7 @@ router.get('/me/appointments', requireAuth, requireRole(Role.PATIENT), async (re
       where: { patientId: req.user!.id },
       orderBy: { startAt: 'asc' },
       select: {
-        id: true, startAt: true, endAt: true, status: true, visitPurpose: true, consultationType: true, checkedInAt: true, updatedAt: true, doctorId: true,
+        id: true, startAt: true, endAt: true, status: true, visitPurpose: true, consultationType: true, checkedInAt: true, updatedAt: true, doctorId: true, bookedAt:true, consultationPriceKzt:true, consultationRuleId:true, place:true,
         doctor: { select: { id: true, office: true, consultationFee: true, categoryId: true, locationId: true, category: { select: { name: true } }, user: { select: { firstName: true, lastName: true } } } },
       },
     }),
@@ -158,7 +162,7 @@ router.get('/me/appointments', requireAuth, requireRole(Role.PATIENT), async (re
       orderBy: { createdAt: 'desc' },
       take: 50,
       select: {
-        id: true, slotId: true, startAt: true, endAt: true, visitPurpose: true, reason: true, cancelledByRole: true, createdAt: true,
+        id: true, slotId: true, startAt: true, endAt: true, visitPurpose: true, reason: true, cancelledByRole: true, createdAt: true, place:true,
         doctor: { select: { office: true, consultationFee: true, category: { select: { name: true } }, user: { select: { firstName: true, lastName: true } } } },
       },
     }),
@@ -174,17 +178,17 @@ router.get('/me/appointments', requireAuth, requireRole(Role.PATIENT), async (re
       ...row,
       reference: row.slotId ? appointmentReference(row.slotId) : undefined,
       cancelledBy: row.cancelledByRole === Role.PATIENT ? 'PATIENT' : 'CLINIC',
-      doctor: { name: `Dr. ${doctor.user.firstName} ${doctor.user.lastName}`, specialty: doctor.category.name, office: doctor.office, consultationFee: doctor.consultationFee },
+      doctor: { name: `Dr. ${doctor.user.firstName} ${doctor.user.lastName}`, specialty: doctor.category.name, office: visitPlaceSnapshot(row.place,doctor).office, consultationFee: doctor.consultationFee },
     })),
     appointments: appointments.map(({ doctor, updatedAt: _updatedAt, doctorId: _doctorId, ...appointment }) => ({
       ...appointment,
-      priceKzt: prices.get(appointment.id) ?? doctor.consultationFee,
+      priceKzt: prices.has(appointment.id)?prices.get(appointment.id):null,
       reference: appointmentReference(appointment.id),
       doctor: {
         id: doctor.id,
         name: `Dr. ${doctor.user.firstName} ${doctor.user.lastName}`,
         specialty: doctor.category.name,
-        office: doctor.office,
+        office: visitPlaceSnapshot(appointment.place,doctor).office,
         consultationFee: doctor.consultationFee,
       },
     })),
@@ -209,14 +213,8 @@ router.get('/categories', async (req, res) => {
 });
 export { inactiveOfficeIds };
 router.get('/doctors/locations', async (_req, res) => {
-  const inactive=await inactiveOfficeIds();
-  const [doctors,referenceCities]=await Promise.all([
-    prisma.doctor.findMany({where:{city:{not:null},category:{active:true},OR:[{locationId:null},{locationId:{notIn:inactive}}]},select:{city:true},distinct:['city'],orderBy:{city:'asc'}}),
-    prisma.location.findMany({where:{kind:'city',active:true},select:{name:true},orderBy:{name:'asc'}}),
-  ]);
-  const cities=new Map<string,string>();
-  [...doctors.map(row=>row.city),...referenceCities.map(row=>row.name)].forEach(value=>{const name=value?.trim();if(name&&!cities.has(name.toLocaleLowerCase()))cities.set(name.toLocaleLowerCase(),name);});
-  res.json({cities:Array.from(cities.values()).sort((a,b)=>a.localeCompare(b))});
+  const cities = await prisma.location.findMany({ where: { kind: 'city', active: true }, select: { name: true }, orderBy: { name: 'asc' } });
+  res.json({ cities: cities.map(city => city.name) });
 });
 router.get('/doctors', async (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
@@ -304,8 +302,9 @@ router.get('/doctors', async (req, res) => {
     cityOfficeIds = [...byId.values()].filter((item) => item.kind === 'office').map((item) => officePath(byId, item.id))
       .filter((path) => pathActive(path) && path!.city.name.toLocaleLowerCase() === city.toLocaleLowerCase()).map((path) => path!.office.id);
   }
+  const activeCities=await prisma.location.findMany({where:{kind:'city',active:true},select:{name:true}});
   const inactiveOffices=await inactiveOfficeIds();
-  const locationConditions: Prisma.DoctorWhereInput[] = [];
+  const locationConditions: Prisma.DoctorWhereInput[] = [{verificationStatus:'APPROVED'},{OR:[{locationId:{not:null}},{city:{in:activeCities.map(c=>c.name)}}]}];
   if (city) locationConditions.push({ OR: [{ city: { equals: city, mode: 'insensitive' } }, { locationId: { in: cityOfficeIds } }] });
   if (office) locationConditions.push({ OR: [{ office: { contains: office, mode: 'insensitive' } }, { location: { is: { kind: 'office', name: { contains: office, mode: 'insensitive' } } } }] });
   const doctors = await prisma.doctor.findMany({
@@ -359,7 +358,7 @@ router.get('/doctors', async (req, res) => {
   res.json({ doctors: doctors.map((doctor) => ({ ...doctor, consultationFee: fees.get(doctor.id) ?? doctor.consultationFee, scheduleSlots: nextByDoctor.has(doctor.id) ? [nextByDoctor.get(doctor.id)!] : [] })) });
 });
 
-router.patch('/doctors/me/office', requireAuth, requireRole(Role.DOCTOR), async (req, res) => {
+router.patch('/doctors/me/office', requireAuth, requireRole(Role.DOCTOR), requireApprovedDoctor, async (req, res) => {
   const { office } = parsed(officeSchema, req.body);
   const doctor = await prisma.doctor.findUnique({ where: { userId: req.user!.id }, select: { id: true } });
   if (!doctor) return res.status(404).json({ error: 'Doctor profile not found.' });
@@ -371,8 +370,11 @@ router.put('/doctors/me/location', requireAuth, requireRole(Role.DOCTOR), async 
   const { locationId, ...location } = parsed(doctorLocationSchema, req.body);
   const doctor = await prisma.doctor.findUnique({ where: { userId: req.user!.id }, select: { id: true, locationId: true } });
   if (!doctor) return res.status(404).json({ error: 'Doctor profile not found.' });
-  if (locationId === undefined) {
-    const updated = await prisma.doctor.update({ where: { id: doctor.id }, data: location, include: { category: true } });
+  if (locationId === undefined || locationId === null) {
+    const city = location.city ? await prisma.location.findFirst({ where: { kind: 'city', active: true, name: { equals: location.city, mode: 'insensitive' } } }) : null;
+    if (!city) return res.status(400).json({ error: 'Choose a supported city from the list.' });
+    if (!location.streetAddress) return res.status(400).json({ error: 'Enter the street address where you see patients.' });
+    const updated = await prisma.doctor.update({ where: { id: doctor.id }, data: { ...location, city: city.name, locationId: null, office: location.officeNumber }, include: { category: true } });
     return res.json({ doctor: updated });
   }
   const office = locationId ? await activeOffice(locationId) : null;
@@ -450,22 +452,24 @@ const skippedSummary = (skipped: Array<{ startAt: Date; reason: 'past' | 'taken'
   return [past && `${past} already started`, taken && `${taken} already in your schedule`].filter(Boolean).join(', ');
 };
 
-router.post('/doctors/me/schedule', requireAuth, requireRole(Role.DOCTOR), async (req, res) => {
+router.post('/doctors/me/schedule', requireAuth, requireRole(Role.DOCTOR), requireApprovedDoctor, async (req, res) => {
   const slots = generateScheduleSlots(req.body);
-  const doctor = await prisma.doctor.findUnique({ where: { userId: req.user!.id }, select: { id: true } });
+  const doctor = await prisma.doctor.findUnique({ where: { userId: req.user!.id }, select:{id:true,city:true,locationId:true} });
   if (!doctor) return res.status(404).json({ error: 'Doctor profile not found.' });
+  if(!doctor.city&&!doctor.locationId)return res.status(409).json({error:'Set your practice address before opening availability.'});
   const result = await createAvailability(doctor.id, slots);
   if (!result.created) return res.status(409).json({ error: `No new slots: every time in this range has ${result.skipped.every((item) => item.reason === 'past') ? 'already started' : 'already started or is already in your schedule'}.`, skipped: result.skipped });
   void notifyUser({ userId: req.user!.id, type: 'SCHEDULE_CREATED', subject: 'Schedule updated', message: `${result.created} new 30-minute slot${result.created === 1 ? '' : 's'} opened from ${formatAlmaty(result.toCreate[0].startAt)} to ${formatAlmaty(result.toCreate[result.toCreate.length - 1].endAt)}. Patients can book them now.` });
   res.status(201).json({ created: result.created, slots: result.toCreate, skipped: result.skipped, skippedSummary: skippedSummary(result.skipped) });
 });
 
-router.post('/doctors/me/schedule/working-days', requireAuth, requireRole(Role.DOCTOR), async (req, res) => {
+router.post('/doctors/me/schedule/working-days', requireAuth, requireRole(Role.DOCTOR), requireApprovedDoctor, async (req, res) => {
   const input = parsed(scheduleBatchSchema, req.body);
   const slots = input.dates.flatMap((date) => generateScheduleSlots({ date, startTime: input.startTime, endTime: input.endTime }))
     .sort((a, b) => a.startAt.getTime() - b.startAt.getTime());
-  const doctor = await prisma.doctor.findUnique({ where: { userId: req.user!.id }, select: { id: true } });
+  const doctor = await prisma.doctor.findUnique({ where: { userId: req.user!.id }, select:{id:true,city:true,locationId:true} });
   if (!doctor) return res.status(404).json({ error: 'Doctor profile not found.' });
+  if(!doctor.city&&!doctor.locationId)return res.status(409).json({error:'Set your practice address before opening availability.'});
   const result = await createAvailability(doctor.id, slots);
   if (!result.created) return res.status(409).json({ error: `No new slots were created: ${skippedSummary(result.skipped)}.`, skipped: result.skipped });
   const days = new Set(result.toCreate.map((slot) => localDateAt(slot.startAt, 'Asia/Almaty'))).size;
@@ -473,13 +477,14 @@ router.post('/doctors/me/schedule/working-days', requireAuth, requireRole(Role.D
   res.status(201).json({ created: result.created, dates: input.dates, skipped: result.skipped, skippedSummary: skippedSummary(result.skipped) });
 });
 
-router.get('/doctors/:doctorId/schedule', requireAuth, requireRole(Role.PATIENT, Role.DOCTOR, Role.ADMIN, Role.FRONT_DESK), async (req, res) => {
+router.get('/doctors/:doctorId/schedule', requireAuth, requireRole(Role.PATIENT, Role.DOCTOR, Role.MANAGER, Role.FRONT_DESK), async (req, res) => {
   const doctorId = Array.isArray(req.params.doctorId) ? req.params.doctorId[0] : req.params.doctorId;
   const doctor = await prisma.doctor.findUnique({
     where: { id: doctorId },
     select: {
       id: true,
       userId: true,
+      verificationStatus:true,
       office: true,
       city: true,
       clinicName: true,
@@ -491,11 +496,12 @@ router.get('/doctors/:doctorId/schedule', requireAuth, requireRole(Role.PATIENT,
   });
   if (!doctor) return res.status(404).json({ error: 'Doctor not found.' });
   const isDoctorOwner = req.user!.role === Role.DOCTOR && req.user!.id === doctor.userId;
+  if (!isDoctorOwner && req.user!.role !== Role.MANAGER && doctor.verificationStatus !== 'APPROVED') return res.status(404).json({error:'Doctor not found.'});
   if (req.user!.role === Role.DOCTOR && !isDoctorOwner) return res.status(403).json({ error: 'Doctors can only view their own schedule.' });
   const date = typeof req.query.date === 'string' ? scheduleDateSchema.parse(req.query.date) : undefined;
   const bounds = date ? clinicDateBounds(date) : undefined;
   const scheduleWhere = { doctorId: doctor.id, ...(bounds ? { startAt: { gte: bounds.start, lt: bounds.end } } : {}) };
-  const slots = isDoctorOwner || req.user!.role === Role.ADMIN
+  const slots = isDoctorOwner || req.user!.role === Role.MANAGER
     ? await prisma.scheduleSlot.findMany({
       where: scheduleWhere,
       orderBy: { startAt: 'asc' },
@@ -525,12 +531,14 @@ router.post('/doctors/:doctorId/schedule/:slotId/book', requireAuth, requireRole
   const doctorId = Array.isArray(req.params.doctorId) ? req.params.doctorId[0] : req.params.doctorId;
   const slotId = Array.isArray(req.params.slotId) ? req.params.slotId[0] : req.params.slotId;
   const { visitPurpose, channel } = parsed(bookingSchema, req.body);
-  const doctor = await prisma.doctor.findUnique({ where: { id: doctorId }, select: { id: true, userId: true, office: true, user: { select: { firstName: true, lastName: true } } } });
+  const doctor = await prisma.doctor.findUnique({ where:{id:doctorId,verificationStatus:'APPROVED',category:{active:true}}, include: { user: { select: { firstName: true, lastName: true } } } });
   if (!doctor) return res.status(404).json({ error: 'Doctor not found.' });
   const consultationType = consultationKey(channel, await visitKindFor(req.user!.id, doctor.id));
+  const snapshot = await bookingSnapshot(doctor, consultationType);
+  if (snapshot.consultationPriceKzt === null) return res.status(409).json({error:'A consultation price is not available yet. Please choose another doctor or contact reception.'});
   const booked = await prisma.scheduleSlot.updateMany({
     where: { id: slotId, doctorId: doctor.id, status: SlotStatus.FREE, startAt: { gt: new Date() } },
-    data: { status: SlotStatus.BOOKED, patientId: req.user!.id, visitPurpose, consultationType },
+    data: { status: SlotStatus.BOOKED, patientId: req.user!.id, visitPurpose, consultationType, ...snapshot },
   });
   if (booked.count === 0) return res.status(409).json({ error: 'This slot is no longer available.' });
   const slot = await prisma.scheduleSlot.findFirst({
@@ -558,14 +566,14 @@ router.post('/doctors/:doctorId/schedule/:slotId/book', requireAuth, requireRole
 router.post('/appointments/:slotId/cancel', requireAuth, requireRole(Role.PATIENT), async (req, res) => {
   const slotId = Array.isArray(req.params.slotId) ? req.params.slotId[0] : req.params.slotId;
   const { reason } = parsed(cancelSchema, req.body ?? {});
-  const slot = await prisma.scheduleSlot.findFirst({ where: { id: slotId, patientId: req.user!.id }, select: { id: true, status: true, startAt: true, endAt: true, patientId: true, doctorId: true, visitPurpose: true, updatedAt: true, doctor: { select: { userId: true, office: true, user: { select: { firstName: true, lastName: true } } } } } });
+  const slot = await prisma.scheduleSlot.findFirst({ where: { id: slotId, patientId: req.user!.id }, select: { id: true, status: true, startAt: true, endAt: true, patientId: true, doctorId: true, visitPurpose: true, updatedAt: true, place:true, doctor: { select: { userId: true, office: true, user: { select: { firstName: true, lastName: true } } } } } });
   if (!slot || slot.patientId !== req.user!.id) return res.status(404).json({ error: 'Appointment not found.' });
   if (slot.status !== SlotStatus.BOOKED) return res.status(409).json({ error: 'Only booked appointments can be cancelled.' });
   if (slot.startAt <= new Date()) return res.status(409).json({ error: 'Past or started appointments cannot be cancelled.' });
   const cancelled = await prisma.$transaction(async (tx) => {
-    const updated = await tx.scheduleSlot.updateMany({ where: { id: slot.id, patientId: req.user!.id, status: SlotStatus.BOOKED }, data: { status: SlotStatus.FREE, patientId: null, visitPurpose: null, consultationType: null } });
+    const updated = await tx.scheduleSlot.updateMany({ where: { id: slot.id, patientId: req.user!.id, status: SlotStatus.BOOKED }, data: { status: SlotStatus.FREE, patientId: null, visitPurpose: null, consultationType: null, ...clearBookingSnapshot } });
     if (!updated.count) return false;
-    await tx.cancelledAppointment.create({ data: { slotId: slot.id, patientId: req.user!.id, doctorId: slot.doctorId, startAt: slot.startAt, endAt: slot.endAt, visitPurpose: slot.visitPurpose, reason, cancelledById: req.user!.id, cancelledByRole: Role.PATIENT } });
+    await tx.cancelledAppointment.create({ data: { slotId: slot.id, patientId: req.user!.id, doctorId: slot.doctorId, startAt: slot.startAt, endAt: slot.endAt, visitPurpose: slot.visitPurpose, place:slot.place??undefined, reason, cancelledById: req.user!.id, cancelledByRole: Role.PATIENT } });
     return true;
   });
   if (!cancelled) return res.status(409).json({ error: 'This appointment changed while it was being cancelled. Refresh and try again.' });
@@ -582,7 +590,7 @@ router.post('/appointments/:slotId/reschedule', requireAuth, requireRole(Role.PA
   const slotId = Array.isArray(req.params.slotId) ? req.params.slotId[0] : req.params.slotId;
   const { newSlotId } = parsed(rescheduleSchema, req.body ?? {});
   if (newSlotId === slotId) return res.status(400).json({ error: 'Choose a different time.' });
-  const old = await prisma.scheduleSlot.findFirst({ where: { id: slotId, patientId: req.user!.id }, select: { id: true, status: true, startAt: true, endAt: true, doctorId: true, visitPurpose: true, consultationType: true, updatedAt: true, doctor: { select: { userId: true, office: true, user: { select: { firstName: true, lastName: true } } } } } });
+  const old = await prisma.scheduleSlot.findFirst({ where: { id: slotId, patientId: req.user!.id }, select: { id: true, status: true, startAt: true, endAt: true, doctorId: true, visitPurpose: true, consultationType: true, updatedAt: true, place:true, bookedAt:true, consultationPriceKzt:true, consultationRuleId:true, doctor: { select: { userId: true, office: true, user: { select: { firstName: true, lastName: true } } } } } });
   if (!old) return res.status(404).json({ error: 'Appointment not found.' });
   if (old.status !== SlotStatus.BOOKED) return res.status(409).json({ error: 'Only booked appointments can be changed.' });
   if (old.startAt <= new Date()) return res.status(409).json({ error: 'Past or started appointments cannot be changed.' });
@@ -591,11 +599,11 @@ router.post('/appointments/:slotId/reschedule', requireAuth, requireRole(Role.PA
   const reason = 'Rescheduled to another time';
   try {
     await prisma.$transaction(async (tx) => {
-      const booked = await tx.scheduleSlot.updateMany({ where: { id: newSlotId, doctorId: old.doctorId, status: SlotStatus.FREE, startAt: { gt: new Date() } }, data: { status: SlotStatus.BOOKED, patientId: req.user!.id, visitPurpose: old.visitPurpose, consultationType: old.consultationType } });
+      const booked = await tx.scheduleSlot.updateMany({ where: { id: newSlotId, doctorId: old.doctorId, status: SlotStatus.FREE, startAt: { gt: new Date() } }, data: { status: SlotStatus.BOOKED, patientId: req.user!.id, visitPurpose: old.visitPurpose, consultationType: old.consultationType, bookedAt:old.bookedAt,consultationPriceKzt:old.consultationPriceKzt,consultationRuleId:old.consultationRuleId,place:old.place??undefined } });
       if (!booked.count) throw new SlotUnavailableError();
-      const freed = await tx.scheduleSlot.updateMany({ where: { id: old.id, patientId: req.user!.id, status: SlotStatus.BOOKED }, data: { status: SlotStatus.FREE, patientId: null, visitPurpose: null, consultationType: null } });
+      const freed = await tx.scheduleSlot.updateMany({ where: { id: old.id, patientId: req.user!.id, status: SlotStatus.BOOKED }, data: { status: SlotStatus.FREE, patientId: null, visitPurpose: null, consultationType: null, ...clearBookingSnapshot } });
       if (!freed.count) throw new AppointmentChangedError();
-      await tx.cancelledAppointment.create({ data: { slotId: old.id, patientId: req.user!.id, doctorId: old.doctorId, startAt: old.startAt, endAt: old.endAt, visitPurpose: old.visitPurpose, reason, cancelledById: req.user!.id, cancelledByRole: Role.PATIENT } });
+      await tx.cancelledAppointment.create({ data: { slotId: old.id, patientId: req.user!.id, doctorId: old.doctorId, startAt: old.startAt, endAt: old.endAt, visitPurpose: old.visitPurpose, place:old.place??undefined, reason, cancelledById: req.user!.id, cancelledByRole: Role.PATIENT } });
     });
   } catch (error) {
     if (error instanceof SlotUnavailableError) return res.status(409).json({ error: 'This slot is no longer available.' });
@@ -609,7 +617,7 @@ router.post('/appointments/:slotId/reschedule', requireAuth, requireRole(Role.PA
   res.status(201).json({ slot, reference: slot ? appointmentReference(slot.id) : undefined, previousReference: appointmentReference(old.id) });
 });
 
-router.post('/appointments/:slotId/check-in', requireAuth, requireRole(Role.PATIENT, Role.FRONT_DESK, Role.ADMIN), async (req, res) => {
+router.post('/appointments/:slotId/check-in', requireAuth, requireRole(Role.PATIENT, Role.FRONT_DESK, Role.MANAGER), async (req, res) => {
   const slotId = Array.isArray(req.params.slotId) ? req.params.slotId[0] : req.params.slotId;
   const existing = await prisma.scheduleSlot.findFirst({ where: { id: slotId }, include: { patient: true, doctor: { include: { user: true } } } });
   if (!existing || !existing.patient) return res.status(404).json({ error: 'Booked appointment not found.' });
@@ -617,7 +625,7 @@ router.post('/appointments/:slotId/check-in', requireAuth, requireRole(Role.PATI
   if (existing.status === SlotStatus.OCCUPIED) return res.status(409).json({ error: 'This appointment has already been checked in.' });
   if (existing.status !== SlotStatus.BOOKED) return res.status(409).json({ error: 'Only booked appointments can be checked in.' });
   if (existing.startAt.getTime() - Date.now() > 30 * 60_000) return res.status(400).json({ error: 'Check-in opens 30 minutes before the appointment.' });
-  if (existing.endAt.getTime() <= Date.now()) return res.status(409).json({ error: 'This appointment has already ended and can no longer be checked in.' });
+  if (Date.now() >= existing.startAt.getTime() + NO_CHECKIN_GRACE_MS) return res.status(409).json({ error: 'The 10-minute check-in window has closed. Please contact reception for a new time.' });
   const patientId = existing.patientId;
   if (!patientId) return res.status(404).json({ error: 'Booked appointment has no patient.' });
   const reference = appointmentReference(slotId);
@@ -633,14 +641,18 @@ router.post('/appointments/:slotId/check-in', requireAuth, requireRole(Role.PATI
   res.json({ checkedIn: true, reference, receipt });
 });
 
-router.get('/appointments/:slotId/receipt', requireAuth, requireRole(Role.PATIENT, Role.FRONT_DESK, Role.ADMIN), async (req, res) => {
+router.get('/appointments/:slotId/receipt', requireAuth, requireRole(Role.PATIENT, Role.FRONT_DESK, Role.MANAGER), async (req, res) => {
   const slotId = Array.isArray(req.params.slotId) ? req.params.slotId[0] : req.params.slotId;
   const receipt = await prisma.receipt.findUnique({ where: { slotId }, include: { slot: { include: { doctor: { include: { user: true, category: true } }, checkedInBy: { select: { firstName: true, lastName: true, role: true } } } }, patient: { select: { id: true, firstName: true, lastName: true, iin: true, phone: true } } } });
   if (!receipt) return res.status(404).json({ error: 'Receipt is not available until check-in succeeds.' });
   if (req.user!.role === Role.PATIENT && receipt.patientId !== req.user!.id) return res.status(403).json({ error: 'You can only view your own receipt.' });
   const { slot, patient } = receipt;
-  const address = [slot.doctor.clinicName, slot.doctor.streetAddress, slot.doctor.city].filter(Boolean).join(', ');
+  const emailNotice=await prisma.notification.findFirst({where:{slotId,userId:receipt.patientId,type:'CHECKED_IN',channel:'email'},orderBy:{createdAt:'desc'},select:{status:true}});
+  const place = visitPlaceSnapshot(slot.place,slot.doctor);
+  const address = [place.clinicName, place.streetAddress, place.city].filter(Boolean).join(', ');
   res.json({ receipt: {
+    slotId:slot.id,
+    emailStatus: emailNotice?.status??'NOT_SENT',
     id: receipt.id,
     reference: receipt.reference,
     createdAt: receipt.createdAt,
@@ -648,10 +660,10 @@ router.get('/appointments/:slotId/receipt', requireAuth, requireRole(Role.PATIEN
     patientMaskedIin: patient.iin ? `${'•'.repeat(Math.max(0, patient.iin.length - 4))}${patient.iin.slice(-4)}` : null,
     doctor: `Dr. ${slot.doctor.user.firstName} ${slot.doctor.user.lastName}`,
     specialty: slot.doctor.category.name,
-    consultationFee: slot.doctor.consultationFee,
-    clinic: slot.doctor.clinicName ?? null,
+    consultationFee: slot.bookedAt?slot.consultationPriceKzt:slot.doctor.consultationFee,
+    clinic: place.clinicName ?? null,
     address: address || null,
-    office: slot.doctor.officeNumber ?? slot.doctor.office,
+    office: place.officeNumber ?? place.office,
     visitPurpose: slot.visitPurpose,
     startAt: slot.startAt,
     endAt: slot.endAt,
@@ -679,7 +691,7 @@ router.post('/notifications/read-all', requireAuth, async (req, res) => {
   res.json({ updated: result.count });
 });
 
-router.get('/front-desk/appointments', requireAuth, requireRole(Role.FRONT_DESK, Role.ADMIN), async (req, res) => {
+router.get('/front-desk/appointments', requireAuth, requireRole(Role.FRONT_DESK, Role.MANAGER), async (req, res) => {
   const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   // One clinic day (Asia/Almaty) at a time, today by default; a search looks across all dates instead.
   const requestedDay = typeof req.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date) ? req.query.date : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Almaty' }).format(new Date());
@@ -707,7 +719,7 @@ router.get('/front-desk/appointments', requireAuth, requireRole(Role.FRONT_DESK,
   res.json({ appointments: appointments.map((slot) => ({ ...slot, reference: appointmentReference(slot.id), patient: slot.patient ? { id: slot.patient.id, name: `${slot.patient.firstName} ${slot.patient.lastName}`, email: slot.patient.email, phone: slot.patient.phone } : null, doctor: { name: `Dr. ${slot.doctor.user.firstName} ${slot.doctor.user.lastName}`, specialty: slot.doctor.category.name, office: slot.doctor.office ?? slot.doctor.clinicName } })) });
 });
 
-router.get('/front-desk/availability', requireAuth, requireRole(Role.FRONT_DESK, Role.ADMIN), async (req, res) => {
+router.get('/front-desk/availability', requireAuth, requireRole(Role.FRONT_DESK, Role.MANAGER), async (req, res) => {
   const date = scheduleDateSchema.parse(typeof req.query.date === 'string' ? req.query.date : localDateAt(new Date(), 'Asia/Almaty'));
   // ?category=Cardiology&category=Neurology or ?category=Cardiology,Neurology
   const rawCategories = ([] as unknown[]).concat(req.query.category ?? []).flatMap((value) => typeof value === 'string' ? value.split(',') : []);
@@ -724,6 +736,7 @@ router.get('/front-desk/availability', requireAuth, requireRole(Role.FRONT_DESK,
     where: {
       ...dayWindow,
       doctor: {
+        verificationStatus:'APPROVED',
         ...(categories.length ? { category: { name: { in: categories } } } : {}),
         ...(q ? { user: { AND: q.split(/\s+/).map((term) => ({ OR: [{ firstName: { contains: term, mode: 'insensitive' as const } }, { lastName: { contains: term, mode: 'insensitive' as const } }] })) } } : {}),
       },
@@ -735,7 +748,7 @@ router.get('/front-desk/availability', requireAuth, requireRole(Role.FRONT_DESK,
       doctor: { select: { id: true, office: true, officeNumber: true, clinicName: true, consultationFee: true, categoryId: true, category: { select: { name: true } }, user: { select: { firstName: true, lastName: true } } } },
     },
   });
-  const byDoctor = new Map<string, { id: string; name: string; specialty: string; office: string | null; consultationFee: number; slots: Array<{ id: string; startAt: Date; endAt: Date }> }>();
+  const byDoctor = new Map<string, { id: string; name: string; specialty: string; office: string | null; consultationFee: number|null; slots: Array<{ id: string; startAt: Date; endAt: Date }> }>();
   for (const slot of slots) {
     const doctor = slot.doctor;
     if (!byDoctor.has(doctor.id)) {
@@ -749,16 +762,16 @@ router.get('/front-desk/availability', requireAuth, requireRole(Role.FRONT_DESK,
   res.json({ date, specialtyCounts, doctors: Array.from(byDoctor.values()) });
 });
 
-router.get('/front-desk/patients/lookup', requireAuth, requireRole(Role.FRONT_DESK, Role.ADMIN), async (req, res) => {
+router.get('/front-desk/patients/lookup', requireAuth, requireRole(Role.FRONT_DESK, Role.MANAGER), async (req, res) => {
   const { iin } = parsed(walkInLookupSchema, { iin: req.query.iin });
   const patient = await prisma.user.findUnique({ where: { iin }, select: { id: true, firstName: true, lastName: true, email: true, phone: true, iin: true, role: true } });
   if (!patient || patient.role !== Role.PATIENT) return res.status(404).json({ error: 'No patient was found for that IIN.' });
   res.json({ patient: { id: patient.id, firstName: patient.firstName, lastName: patient.lastName, email: patient.email, phone: patient.phone, iin: patient.iin } });
 });
 
-router.post('/front-desk/walk-ins', requireAuth, requireRole(Role.FRONT_DESK, Role.ADMIN), async (req, res) => {
+router.post('/front-desk/walk-ins', requireAuth, requireRole(Role.FRONT_DESK, Role.MANAGER), async (req, res) => {
   const input = parsed(walkInRegistrationSchema, req.body);
-  const slot = await prisma.scheduleSlot.findFirst({ where: { id: input.slotId, doctorId: input.doctorId, status: SlotStatus.FREE, endAt: { gt: new Date() } }, select: { id: true, startAt: true, endAt: true, doctor: { select: { userId: true, office: true, user: { select: { firstName: true, lastName: true } } } } } });
+  const slot = await prisma.scheduleSlot.findFirst({ where: { id: input.slotId, doctorId: input.doctorId, doctor:{verificationStatus:'APPROVED'}, status: SlotStatus.FREE, endAt: { gt: new Date() } }, select: { id: true, startAt: true, endAt: true, doctor: { include: { user: { select: { firstName: true, lastName: true } } } } } });
   if (!slot) return res.status(409).json({ error: 'The selected slot is no longer available.' });
   const existing = await prisma.user.findUnique({ where: { iin: input.iin }, select: { id: true, role: true, email: true, firstName: true, lastName: true } });
   if (existing && existing.role !== Role.PATIENT) return res.status(409).json({ error: 'That IIN belongs to a non-patient account.' });
@@ -767,7 +780,10 @@ router.post('/front-desk/walk-ins', requireAuth, requireRole(Role.FRONT_DESK, Ro
     const patient = existing ?? await tx.user.create({ data: { firstName: input.firstName, lastName: input.lastName, iin: input.iin, email: input.email || `walkin-${randomToken()}@local.happypatient`, phone: input.phone || null, passwordHash: await hashPassword(randomToken()), role: Role.PATIENT }, select: { id: true, email: true, firstName: true, lastName: true } });
     const checkedInAt = new Date();
     const status = getWalkInSlotStatus(slot.startAt, checkedInAt) === 'occupied' ? SlotStatus.OCCUPIED : SlotStatus.BOOKED;
-    const updated = await tx.scheduleSlot.updateMany({ where: { id: slot.id, doctorId: input.doctorId, status: SlotStatus.FREE, endAt: { gt: checkedInAt } }, data: { status, patientId: patient.id, visitPurpose: input.visitPurpose, consultationType: consultationKey('in-person', await visitKindFor(patient.id, input.doctorId, tx)), ...(status === SlotStatus.OCCUPIED ? { checkedInAt, checkedInById: req.user!.id } : {}) } });
+    const consultationType = consultationKey('in-person', await visitKindFor(patient.id,input.doctorId,tx));
+    const snapshot = await bookingSnapshot(slot.doctor,consultationType,checkedInAt,tx);
+    if (snapshot.consultationPriceKzt === null) throw Object.assign(new Error('A consultation price must be set before booking.'),{status:409});
+    const updated = await tx.scheduleSlot.updateMany({ where: { id: slot.id, doctorId: input.doctorId, status: SlotStatus.FREE, endAt: { gt: checkedInAt } }, data: { status, patientId: patient.id, visitPurpose: input.visitPurpose, consultationType, ...snapshot, ...(status === SlotStatus.OCCUPIED ? { checkedInAt, checkedInById: req.user!.id } : {}) } });
     if (!updated.count) throw new WalkInConflict();
     const receipt = status === SlotStatus.OCCUPIED ? await tx.receipt.upsert({ where: { slotId: slot.id }, create: { slotId: slot.id, patientId: patient.id, reference: appointmentReference(slot.id) }, update: {} }) : undefined;
     return { patient, receipt, status, checkedInAt };
@@ -778,13 +794,14 @@ router.post('/front-desk/walk-ins', requireAuth, requireRole(Role.FRONT_DESK, Ro
   res.status(201).json({ patient: { id: patient.id, firstName: patient.firstName, lastName: patient.lastName }, slot: { id: slot.id, status }, reference: appointmentReference(slot.id), receipt });
 });
 
-router.patch('/doctors/me/schedule/:slotId', requireAuth, requireRole(Role.DOCTOR), async (req, res) => {
+router.patch('/doctors/me/schedule/:slotId', requireAuth, requireRole(Role.DOCTOR), requireApprovedDoctor, async (req, res) => {
   const input = parsed(slotUpdateSchema, req.body);
-  const doctor = await prisma.doctor.findUnique({ where: { userId: req.user!.id }, select: { id: true, office: true, user: { select: { firstName: true, lastName: true } } } });
+  const doctor = await prisma.doctor.findUnique({ where: { userId: req.user!.id }, include:{user:{select:{firstName:true,lastName:true}}} });
   if (!doctor) return res.status(404).json({ error: 'Doctor profile not found.' });
   const slotId = Array.isArray(req.params.slotId) ? req.params.slotId[0] : req.params.slotId;
-  const slot = await prisma.scheduleSlot.findFirst({ where: { id: slotId, doctorId: doctor.id }, select: { id: true, status: true, startAt: true, endAt: true, visitPurpose: true, updatedAt: true, patientId: true, checkedInAt: true, patient: { select: { email: true } } } });
+  const slot = await prisma.scheduleSlot.findFirst({ where: { id: slotId, doctorId: doctor.id }, select: { id: true, status: true, startAt: true, endAt: true, visitPurpose: true, updatedAt: true, place:true, patientId: true, checkedInAt: true, patient: { select: { email: true } } } });
   if (!slot) return res.status(404).json({ error: 'Schedule slot not found.' });
+  if(slot.startAt<=new Date())return res.status(409).json({error:'Past or started appointments cannot be changed through availability controls.'});
   if (slot.checkedInAt || (slot.status === SlotStatus.OCCUPIED && slot.patientId)) {
     return res.status(409).json({ error: 'Checked-in appointments cannot be changed through manual availability controls.' });
   }
@@ -801,14 +818,21 @@ router.patch('/doctors/me/schedule/:slotId', requireAuth, requireRole(Role.DOCTO
     const patient = await prisma.user.findUnique({ where: { id: input.patientId }, select: { role: true } });
     if (patient?.role !== Role.PATIENT) return res.status(400).json({ error: 'The selected patient account was not found.' });
   }
-  const updatedCount = await prisma.scheduleSlot.updateMany({
+  const type=input.status===SlotStatus.BOOKED&&input.patientId?consultationKey('in-person',await visitKindFor(input.patientId,doctor.id)):null;
+  const snapshot=type?await bookingSnapshot(doctor,type):clearBookingSnapshot;
+  if(type&&snapshot.consultationPriceKzt===null)return res.status(409).json({error:'A consultation price must be set before booking.'});
+  const updatedCount = await prisma.$transaction(async tx=>{
+  const result = await tx.scheduleSlot.updateMany({
     where: { id: slot.id, doctorId: doctor.id, status: slot.status, ...(slot.status === SlotStatus.OCCUPIED ? { patientId: null, checkedInAt: null } : {}) },
     data: {
       status: input.status as SlotStatus,
       patientId: input.status === SlotStatus.BOOKED ? input.patientId : null,
       visitPurpose: input.status === SlotStatus.BOOKED ? input.visitPurpose : null,
-      consultationType: input.status === SlotStatus.BOOKED && input.patientId ? consultationKey('in-person', await visitKindFor(input.patientId, doctor.id)) : null,
+      consultationType:type,...snapshot,
     },
+  });
+  if(result.count&&input.releaseBooking&&slot.patientId)await tx.cancelledAppointment.create({data:{slotId:slot.id,patientId:slot.patientId,doctorId:doctor.id,startAt:slot.startAt,endAt:slot.endAt,visitPurpose:slot.visitPurpose,place:slot.place??undefined,reason:input.cancellationReason??'No reason given',cancelledById:req.user!.id,cancelledByRole:Role.DOCTOR}});
+  return result;
   });
   if (updatedCount.count === 0) {
     return res.status(409).json({ error: 'This slot changed while you were viewing it. Refresh the schedule and try again.' });
@@ -821,13 +845,16 @@ router.patch('/doctors/me/schedule/:slotId', requireAuth, requireRole(Role.DOCTO
   if (input.releaseBooking && slot.patientId) {
     const doctorName = doctor.user ? `Dr. ${doctor.user.firstName} ${doctor.user.lastName}` : 'your doctor';
     const reason = input.cancellationReason ?? 'No reason given';
-    await prisma.cancelledAppointment.create({ data: { slotId: slot.id, patientId: slot.patientId, doctorId: doctor.id, startAt: slot.startAt, endAt: slot.endAt, visitPurpose: slot.visitPurpose, reason, cancelledById: req.user!.id, cancelledByRole: Role.DOCTOR } })
-      .catch((error: unknown) => console.error('Cancellation history could not be stored', { message: error instanceof Error ? error.message : String(error) }));
     void notifyUser({ userId: slot.patientId, email: slot.patient?.email, slotId: slot.id, type: 'APPOINTMENT_RELEASED', eventKey: `DOCTOR_CANCELLED:${slot.id}:${slot.patientId}:${slot.updatedAt?.toISOString() ?? slot.startAt.toISOString()}`, ...appointmentEmail('DOCTOR_CANCELLED', { doctor: doctorName, reference: appointmentReference(slot.id), slotId: slot.id, startAt: slot.startAt, endAt: slot.endAt, office: doctor.office, frontendUrl: config.FRONTEND_URL, reason }), message: `Your appointment ${appointmentReference(slot.id)} with ${doctorName} on ${formatAlmaty(slot.startAt)} was cancelled by the doctor. Reason: ${reason}. Please book another time.` });
   }
   res.json({ slot: updated });
 });
 
+router.delete('/doctors/me/schedule/:slotId',requireAuth,requireRole(Role.DOCTOR),requireApprovedDoctor,async(req,res)=>{
+  const removed=await prisma.scheduleSlot.deleteMany({where:{id:String(req.params.slotId),doctor:{userId:req.user!.id},status:'FREE',patientId:null,checkedInAt:null,startAt:{gt:new Date()},medicalEntries:{none:{}},treatments:{none:{}},receipt:null,cancellations:{none:{}}}});
+  if(!removed.count)return res.status(409).json({error:'Only your free future times without appointment history can be removed. Booked or historical visits are kept.'});
+  res.status(204).end();
+});
 router.get('/doctors/me/schedule/:slotId', requireAuth, requireRole(Role.DOCTOR), async (req, res) => {
   const slotId = Array.isArray(req.params.slotId) ? req.params.slotId[0] : req.params.slotId;
   const doctor = await prisma.doctor.findUnique({ where: { userId: req.user!.id }, select: { id: true } });
@@ -840,104 +867,30 @@ router.get('/doctors/me/schedule/:slotId', requireAuth, requireRole(Role.DOCTOR)
   res.json({ slot });
 });
 
-router.get('/admin/users', requireAuth, requireRole(Role.ADMIN), async (req, res) => {
-  const role = typeof req.query.role === 'string' ? req.query.role.toUpperCase() : undefined;
-  const status = typeof req.query.status === 'string' ? req.query.status.toLowerCase() : undefined;
-  const search = typeof req.query.q === 'string' ? req.query.q.trim() : '';
-  const users = await prisma.user.findMany({
-    where: {
-      ...(role && role in Role ? { role: Role[role as keyof typeof Role] } : {}),
-      ...(search ? {
-        OR: [
-          { firstName: { contains: search, mode: 'insensitive' } },
-          { lastName: { contains: search, mode: 'insensitive' } },
-          { email: { contains: search, mode: 'insensitive' } },
-        ],
-      } : {}),
-    },
-    select: {
-      id: true,
-      email: true,
-      firstName: true,
-      lastName: true,
-      role: true,
-      phone: true,
-      createdAt: true,
-      iin: true,
-    },
-    orderBy: { createdAt: 'desc' },
-  });
-
-  const normalized = users.map((user) => ({
-    ...user,
-    maskedIin: user.iin ? `${'•'.repeat(Math.max(0, user.iin.length - 2))}${user.iin.slice(-2)}` : null,
-    status: status && ['active', 'inactive'].includes(status) ? status : 'active',
-  }));
-
-  if (status === 'inactive') return res.json({ users: normalized.filter((user) => user.role !== Role.DOCTOR && user.role !== Role.PATIENT ? user.status === 'inactive' : false) });
-  res.json({ users: normalized });
+router.get('/manager/users',requireAuth,requireRole(Role.MANAGER),async(req,res)=>{
+  const q=typeof req.query.q==='string'?req.query.q.trim():'';
+  const role=req.query.role==='PATIENT'||req.query.role==='DOCTOR'?req.query.role:undefined;
+  const users=await prisma.user.findMany({where:{role:role??{in:[Role.PATIENT,Role.DOCTOR]},...(q?{OR:[{firstName:{contains:q,mode:'insensitive'}},{lastName:{contains:q,mode:'insensitive'}},{email:{contains:q,mode:'insensitive'}},{phone:{contains:q}}]}:{})},select:{id:true,email:true,firstName:true,lastName:true,phone:true,role:true,createdAt:true,iin:true,doctor:{select:{verificationStatus:true,category:{select:{name:true}},city:true,clinicName:true,streetAddress:true,office:true}}},orderBy:[{lastName:'asc'},{id:'asc'}]});
+  res.json({users:users.map(({iin,...user})=>({...user,maskedIin:iin?'•'.repeat(8)+iin.slice(-4):null}))});
 });
 
-const adminUserUpdateSchema = z.object({
-  role: z.enum(Role).optional(),
-  status: z.enum(['active', 'inactive']).optional(),
-  firstName: z.string().trim().min(1).max(80).optional(),
-  lastName: z.string().trim().min(1).max(80).optional(),
-  email: z.string().trim().toLowerCase().email().max(254).optional(),
-  phone: z.string().trim().max(30).transform((value) => value || null).nullable().optional(),
-});
-router.patch('/admin/users/:id', requireAuth, requireRole(Role.ADMIN), async (req, res) => {
-  const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  const input = adminUserUpdateSchema.safeParse(req.body ?? {});
-  if (!input.success) return res.status(400).json({ error: 'Check the role, name, email and phone values.' });
-  const { role, status, firstName, lastName, email, phone } = input.data;
-
-  const result = await prisma.user.update({
-    where: { id },
-    data: {
-      ...(role ? { role } : {}),
-      ...(firstName !== undefined ? { firstName } : {}),
-      ...(lastName !== undefined ? { lastName } : {}),
-      ...(email !== undefined ? { email } : {}),
-      ...(phone !== undefined ? { phone } : {}),
-    },
-    select: {
-      id: true,
-      email: true,
-      firstName: true,
-      lastName: true,
-      role: true,
-      phone: true,
-      createdAt: true,
-      iin: true,
-    },
-  });
-
-  res.json({
-    user: {
-      ...result,
-      maskedIin: result.iin ? `${'•'.repeat(Math.max(0, result.iin.length - 2))}${result.iin.slice(-2)}` : null,
-      status: status ?? 'active',
-    },
-  });
-});
-
-router.get('/admin/metrics', requireAuth, requireRole(Role.ADMIN), async (_req, res) => {
-  const [totalUsers, patients, doctors, admins, appointments] = await Promise.all([
+router.get('/manager/metrics', requireAuth, requireRole(Role.MANAGER), async (_req, res) => {
+  const [totalUsers, patients, doctors, managers, appointments,pendingReviews] = await Promise.all([
     prisma.user.count(),
     prisma.user.count({ where: { role: Role.PATIENT } }),
     prisma.user.count({ where: { role: Role.DOCTOR } }),
-    prisma.user.count({ where: { role: Role.ADMIN } }),
-    prisma.scheduleSlot.count({ where: { status: 'BOOKED' } }),
+    prisma.user.count({ where: { role: Role.MANAGER } }),
+    prisma.scheduleSlot.count({where:{status:'BOOKED',patientId:{not:null},startAt:{gte:new Date()}}}),
+    prisma.doctor.count({where:{verificationStatus:'PENDING'}}),
   ]);
 
   res.json({
     totalUsers,
     patients,
     doctors,
-    admins,
+    managers,
     appointments,
-    pendingReviews: Math.max(0, doctors - 2),
+    pendingReviews,
     recentUsers: await prisma.user.findMany({
       take: 5,
       orderBy: { createdAt: 'desc' },
@@ -946,9 +899,10 @@ router.get('/admin/metrics', requireAuth, requireRole(Role.ADMIN), async (_req, 
   });
 });
 
-router.get('/admin/doctors', requireAuth, requireRole(Role.ADMIN), async (_req, res) => {
+router.get('/manager/doctors', requireAuth, requireRole(Role.MANAGER), async (_req, res) => {
   const doctors = await prisma.doctor.findMany({
     include: {
+      application: { select: { documentName: true, documentType: true, documentSize: true, submittedAt: true, reviewedAt: true, rejectionReason: true, version: true } },
       user: { select: { id: true, firstName: true, lastName: true, email: true, createdAt: true } },
       category: true,
       location: { select: { id: true, name: true } },
@@ -967,14 +921,15 @@ router.get('/admin/doctors', requireAuth, requireRole(Role.ADMIN), async (_req, 
       office: doctor.office,
       locationId: doctor.locationId,
       location: doctor.location,
-      status: doctor.office ? 'verified' : 'pending',
+      status: doctor.verificationStatus,
+      application: doctor.application,
       createdAt: doctor.createdAt,
       scheduleSlots: doctor.scheduleSlots,
     })),
   });
 });
 
-router.patch('/admin/doctors/:id/location',requireAuth,requireRole(Role.ADMIN),async(req,res)=>{
+router.patch('/manager/doctors/:id/location',requireAuth,requireRole(Role.MANAGER),async(req,res)=>{
   const parsedLocation=z.object({locationId:z.string().nullable()}).safeParse(req.body);if(!parsedLocation.success)return res.status(400).json({error:'Choose a valid office location.'});
   const doctorId=String(req.params.id);const doctor=await prisma.doctor.findUnique({where:{id:doctorId},select:{id:true,locationId:true}});if(!doctor)return res.status(404).json({error:'Doctor not found.'});
   const location=parsedLocation.data.locationId?await activeOffice(parsedLocation.data.locationId):null;
@@ -983,12 +938,16 @@ router.patch('/admin/doctors/:id/location',requireAuth,requireRole(Role.ADMIN),a
   res.json({doctor:updated});
 });
 
-router.get('/admin/appointments', requireAuth, requireRole(Role.ADMIN), async (_req, res) => {
+router.get('/manager/appointments', requireAuth, requireRole(Role.MANAGER), async (req, res) => {
+  const from=typeof req.query.from==='string'?clinicDateBounds(scheduleDateSchema.parse(req.query.from)).start:undefined;
+  const to=typeof req.query.to==='string'?clinicDateBounds(scheduleDateSchema.parse(req.query.to)).end:undefined;
+  if(from&&to&&from>=to)return res.status(400).json({error:'Choose an end date on or after the start date.'});
+  const doctorId=typeof req.query.doctorId==='string'?req.query.doctorId:undefined;
+  const status=req.query.status==='BOOKED'||req.query.status==='OCCUPIED'?req.query.status:undefined;
   const appointments = await prisma.scheduleSlot.findMany({
-    where: { status: { in: ['BOOKED', 'OCCUPIED'] }, patientId: { not: null } },
+    where: {status:status??{in:['BOOKED','OCCUPIED']},patientId:{not:null},...(doctorId?{doctorId}:{}),...(from||to?{startAt:{...(from?{gte:from}:{}),...(to?{lt:to}:{})}}:{})},
     orderBy: { startAt: 'asc' },
     // Enough for the admin list to search and sort on the client.
-    take: 1000,
     include: {
       doctor: { include: { user: { select: { firstName: true, lastName: true } }, category: true } },
       patient: { select: { firstName: true, lastName: true, email: true } },
@@ -997,6 +956,7 @@ router.get('/admin/appointments', requireAuth, requireRole(Role.ADMIN), async (_
 
   res.json({ appointments: appointments.map((slot) => ({
     id: slot.id,
+    reference:appointmentReference(slot.id),doctorId:slot.doctorId,endAt:slot.endAt,location:[visitPlaceSnapshot(slot.place,slot.doctor).city,visitPlaceSnapshot(slot.place,slot.doctor).clinicName,visitPlaceSnapshot(slot.place,slot.doctor).streetAddress,visitPlaceSnapshot(slot.place,slot.doctor).office].filter(Boolean).join(', ')||'Not set',checkedInAt:slot.checkedInAt,
     patient: slot.patient ? `${slot.patient.firstName} ${slot.patient.lastName}` : 'Unknown patient',
     doctor: `Dr. ${slot.doctor.user.firstName} ${slot.doctor.user.lastName}`,
     specialty: slot.doctor.category.name,
@@ -1007,40 +967,8 @@ router.get('/admin/appointments', requireAuth, requireRole(Role.ADMIN), async (_
   })) });
 });
 
-router.post('/admin/doctors/:id/approve', requireAuth, requireRole(Role.ADMIN), async (req, res) => {
-  const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  const doctor = await prisma.doctor.findUnique({ where: { id }, include: { user: { select: { firstName: true, lastName: true } }, category: true } });
-  if (!doctor) return res.status(404).json({ error: 'Doctor not found.' });
-  res.json({
-    ok: true,
-    doctor: {
-      id: doctor.id,
-      name: `Dr. ${doctor.user.firstName} ${doctor.user.lastName}`,
-      specialty: doctor.category.name,
-      status: 'verified',
-      note: req.body?.note ?? 'Verification approved.',
-    },
-  });
-});
-
-router.post('/admin/doctors/:id/reject', requireAuth, requireRole(Role.ADMIN), async (req, res) => {
-  const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  const doctor = await prisma.doctor.findUnique({ where: { id }, include: { user: { select: { firstName: true, lastName: true } }, category: true } });
-  if (!doctor) return res.status(404).json({ error: 'Doctor not found.' });
-  res.json({
-    ok: true,
-    doctor: {
-      id: doctor.id,
-      name: `Dr. ${doctor.user.firstName} ${doctor.user.lastName}`,
-      specialty: doctor.category.name,
-      status: 'rejected',
-      reason: req.body?.reason ?? 'Please provide a valid professional license.',
-    },
-  });
-});
-
 const pricingInput = z.object({
-  kind:z.enum(['visit','treatment','parking']), amountKzt:z.number().int().min(0),
+  kind:z.enum(['visit','treatment']), amountKzt:z.number().int().min(0),
   ratePerHourKzt:z.number().int().min(0).nullable().optional(), freeMinutes:z.number().int().min(0).default(0),
   rounding:z.enum(['per_started_hour','per_minute']).default('per_started_hour'), dailyCapKzt:z.number().int().min(0).nullable().optional(),
   doctorId:z.string().nullable().optional(), categoryId:z.string().nullable().optional(),
@@ -1048,16 +976,16 @@ const pricingInput = z.object({
   serviceName:z.string().trim().max(120).nullable().optional(), officeId:z.string().nullable().optional(),
   effectiveFrom:z.coerce.date(), effectiveTo:z.coerce.date().nullable().optional(),
 });
-router.get('/admin/pricing',requireAuth,requireRole(Role.ADMIN),async(req,res)=>{
+router.get('/manager/pricing',requireAuth,requireRole(Role.MANAGER),async(req,res)=>{
   const kind=typeof req.query.kind==='string'?req.query.kind:undefined;
   const active=typeof req.query.active==='string'?req.query.active:undefined;
-  const rules=await prisma.pricingRule.findMany({where:{...(kind&&['visit','treatment','parking'].includes(kind)?{kind:kind as 'visit'|'treatment'|'parking'}:{}),...(active==='true'?{active:true}:active==='false'?{active:false}:{})},include:{category:{select:{name:true}},office:{select:{name:true}},createdBy:{select:{firstName:true,lastName:true}},audits:{orderBy:{createdAt:'desc'},take:10,include:{actor:{select:{firstName:true,lastName:true}}}}},orderBy:[{kind:'asc'},{effectiveFrom:'desc'}]});
+  const rules=await prisma.pricingRule.findMany({where:{kind:kind&&['visit','treatment'].includes(kind)?kind as 'visit'|'treatment':{in:['visit','treatment']},...(active==='true'?{active:true}:active==='false'?{active:false}:{})},include:{category:{select:{name:true}},office:{select:{name:true}},createdBy:{select:{firstName:true,lastName:true}},audits:{orderBy:{createdAt:'desc'},take:10,include:{actor:{select:{firstName:true,lastName:true}}}}},orderBy:[{kind:'asc'},{effectiveFrom:'desc'}]});
   res.json({rules});
 });
-router.post('/admin/pricing',requireAuth,requireRole(Role.ADMIN),async(req,res)=>{
+router.post('/manager/pricing',requireAuth,requireRole(Role.MANAGER),async(req,res)=>{
   const parsedInput=pricingInput.safeParse(req.body);if(!parsedInput.success)return res.status(400).json({error:'Pricing values are invalid.'});
   const input=parsedInput.data;if(input.effectiveTo&&input.effectiveTo<=input.effectiveFrom)return res.status(400).json({error:'End date must follow start date.'});
-  if(input.kind==='parking'&&input.ratePerHourKzt===undefined)return res.status(400).json({error:'A parking hourly rate is required.'});
+  if(input.kind==='treatment'&&(!input.serviceName||!input.serviceCode))return res.status(400).json({error:'Enter a treatment name and service code.'});
   const scope={kind:input.kind,doctorId:input.doctorId??null,categoryId:input.categoryId??null,consultationType:input.consultationType??null,serviceCode:input.serviceCode??null,officeId:input.officeId??null};
   const collision=await prisma.pricingRule.findFirst({where:{...scope,active:true,effectiveFrom:{lt:input.effectiveTo??new Date('9999-12-31')},OR:[{effectiveTo:null},{effectiveTo:{gt:input.effectiveFrom}}]}});
   if(collision)return res.status(409).json({error:'An active rule already overlaps this scope and date range.'});
@@ -1065,8 +993,8 @@ router.post('/admin/pricing',requireAuth,requireRole(Role.ADMIN),async(req,res)=
   await prisma.pricingRuleAudit.create({data:{ruleId:rule.id,actorId:req.user!.id,action:'created',newValue:rule as unknown as Prisma.InputJsonValue}});
   res.status(201).json({rule});
 });
-router.patch('/admin/pricing/:id',requireAuth,requireRole(Role.ADMIN),async(req,res)=>{
-  const id=String(req.params.id);const old=await prisma.pricingRule.findUnique({where:{id}});if(!old)return res.status(404).json({error:'Pricing rule not found.'});
+router.patch('/manager/pricing/:id',requireAuth,requireRole(Role.MANAGER),async(req,res)=>{
+  const id=String(req.params.id);const old=await prisma.pricingRule.findUnique({where:{id}});if(!old||old.kind==='parking')return res.status(404).json({error:'Pricing rule not found.'});
   if(req.body?.active===false){const effectiveTo=old.effectiveFrom>new Date()?old.effectiveFrom:new Date();const [rule]=await prisma.$transaction([prisma.pricingRule.update({where:{id},data:{active:false,effectiveTo}}),prisma.pricingRuleAudit.create({data:{ruleId:id,actorId:req.user!.id,action:'deactivated',oldValue:old as unknown as Prisma.InputJsonValue,newValue:{active:false,effectiveTo:effectiveTo.toISOString()}}})]);return res.json({rule});}
   const parsedInput=pricingInput.safeParse({...old,...req.body});if(!parsedInput.success)return res.status(400).json({error:'Pricing values are invalid.'});
   const input=parsedInput.data;if(input.effectiveTo&&input.effectiveTo<=input.effectiveFrom)return res.status(400).json({error:'End date must follow start date.'});
@@ -1084,7 +1012,7 @@ export async function visitKindFor(patientId: string, doctorId: string, db: Pick
   return earlier ? 'follow-up' : 'first';
 }
 /** What this patient would pay with this doctor now, in person and online; the visit kind follows their history. */
-export async function patientConsultationPrices(patientId: string, doctor: { id: string; categoryId: string; consultationFee: number }) {
+export async function patientConsultationPrices(patientId: string, doctor: { id: string; categoryId: string; consultationFee: number|null }) {
   const now = new Date();
   const visitKind = await visitKindFor(patientId, doctor.id);
   const rules = ((await prisma.pricingRule.findMany({ where: { kind: 'visit', active: true, effectiveFrom: { lte: now }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }] } })) ?? []) as PricingRule[];
@@ -1092,14 +1020,14 @@ export async function patientConsultationPrices(patientId: string, doctor: { id:
   return { visitKind, prices: { 'in-person': priceFor('in-person'), online: priceFor('online') } };
 }
 router.get('/doctors/:doctorId/consultation-prices', requireAuth, requireRole(Role.PATIENT), async (req, res) => {
-  const doctor = await prisma.doctor.findUnique({ where: { id: String(req.params.doctorId) }, select: { id: true, categoryId: true, consultationFee: true } });
+  const doctor = await prisma.doctor.findUnique({ where: { id: String(req.params.doctorId),verificationStatus:'APPROVED' }, select: { id: true, categoryId: true, consultationFee: true } });
   if (!doctor) return res.status(404).json({ error: 'Doctor not found.' });
   res.json(await patientConsultationPrices(req.user!.id, doctor));
 });
 
 /** Visit price for a booking made at `at`, per doctor: the most specific active visit rule, else the doctor's fee. One query. */
-export async function currentVisitFees(doctors:Array<{id:string;categoryId:string;consultationFee:number}>,at:Date){
-  const fees=new Map<string,number>();
+export async function currentVisitFees(doctors:Array<{id:string;categoryId:string;consultationFee:number|null}>,at:Date){
+  const fees=new Map<string,number|null>();
   if(!doctors.length)return fees;
   const rules=(await prisma.pricingRule.findMany({where:{kind:'visit',effectiveFrom:{lte:at},OR:[{effectiveTo:null},{effectiveTo:{gt:at}}]}}))??[];
   for(const doctor of doctors){
@@ -1109,8 +1037,8 @@ export async function currentVisitFees(doctors:Array<{id:string;categoryId:strin
   }
   return fees;
 }
-async function listPrices(slots:Array<{id:string;doctorId:string;updatedAt:Date;consultationType?:string|null;doctor:{consultationFee:number;categoryId:string}}>,userId:string){
-  const prices=new Map<string,number>();
+async function listPrices(slots:Array<{id:string;doctorId:string;updatedAt:Date;bookedAt?:Date|null;consultationPriceKzt?:number|null;consultationRuleId?:string|null;consultationType?:string|null;doctor:{consultationFee:number|null;categoryId:string}}>,userId:string){
+  const prices=new Map<string,number|null>();
   if(!slots.length)return prices;
   const [bookings,rules,treatmentTotals]=await Promise.all([
     prisma.notification.findMany({where:{slotId:{in:slots.map(slot=>slot.id)},userId,type:'BOOKED'},orderBy:{createdAt:'desc'},select:{slotId:true,createdAt:true}}),
@@ -1122,27 +1050,25 @@ async function listPrices(slots:Array<{id:string;doctorId:string;updatedAt:Date;
   // Newest first, so the first row seen for a slot is its latest booking.
   for(const row of bookings??[])if(row.slotId&&!bookedAtBySlot.has(row.slotId))bookedAtBySlot.set(row.slotId,row.createdAt);
   for(const slot of slots){
-    const bookedAt=bookedAtBySlot.get(slot.id)??slot.updatedAt;
+    const bookedAt=slot.bookedAt??bookedAtBySlot.get(slot.id)??slot.updatedAt;
     const visit=bookedAt?resolvePricingRule((rules??[]) as PricingRule[],'visit',bookedAt,slot.doctorId,slot.doctor.categoryId,slot.consultationType??consultationKey('in-person','first')):undefined;
     // The card shows what the visit costs in total: consultation plus any treatments recorded on it.
-    prices.set(slot.id,calculateVisitCost(slot.doctor.consultationFee,visit?{id:visit.id,amountKzt:visit.amountKzt}:undefined).consultationKzt+(treatmentsBySlot.get(slot.id)??0));
+    const fee=slot.bookedAt?slot.consultationPriceKzt??null:calculateVisitCost(slot.doctor.consultationFee,visit).consultationKzt;
+    prices.set(slot.id,fee===null?null:fee+(treatmentsBySlot.get(slot.id)??0));
   }
   return prices;
 }
 /** Price of a booked visit with the rules in force when it was booked; shared by the list and the breakdown. */
-async function visitCostFor(slot:{id:string;doctorId:string;startAt:Date;endAt:Date;updatedAt:Date;consultationType?:string|null;doctor:{consultationFee:number;categoryId:string;locationId:string|null}},userId:string){
+async function visitCostFor(slot:{id:string;doctorId:string;startAt:Date;endAt:Date;updatedAt:Date;bookedAt?:Date|null;consultationPriceKzt?:number|null;consultationRuleId?:string|null;consultationType?:string|null;doctor:{consultationFee:number|null;categoryId:string;locationId:string|null}},userId:string){
   const bookingEvent=await prisma.notification.findFirst({where:{slotId:slot.id,userId,type:'BOOKED'},orderBy:{createdAt:'desc'},select:{createdAt:true}});
-  const bookedAt=bookingEvent?.createdAt??slot.updatedAt;
+  const bookedAt=slot.bookedAt??bookingEvent?.createdAt??slot.updatedAt;
   // The existing BOOKED notification timestamps the booking event; updatedAt is the fallback if that delivery row is absent.
-  const rules=await prisma.pricingRule.findMany({where:{kind:{in:['visit','parking']},effectiveFrom:{lte:bookedAt},OR:[{effectiveTo:null},{effectiveTo:{gt:bookedAt}}]}});
+  const rules=await prisma.pricingRule.findMany({where:{kind:'visit',effectiveFrom:{lte:bookedAt},OR:[{effectiveTo:null},{effectiveTo:{gt:bookedAt}}]}});
   const consultationType=slot.consultationType??consultationKey('in-person','first');
   const visit=resolvePricingRule(rules as PricingRule[],'visit',bookedAt,slot.doctorId,slot.doctor.categoryId,consultationType);
-  // An online visit needs no parking.
-  const parking=consultationType.startsWith('online')?undefined:resolvePricingRule(rules as PricingRule[],'parking',bookedAt,slot.doctorId,slot.doctor.categoryId,undefined,slot.doctor.locationId);
-  const treatments=(await prisma.visitTreatment.findMany({where:{slotId:slot.id},orderBy:{createdAt:'asc'},select:{serviceName:true,amountKzt:true,ruleId:true}}))??[];
-  const cost=calculateVisitCost(slot.doctor.consultationFee,visit?{id:visit.id,amountKzt:visit.amountKzt}:undefined,treatments.map(item=>({label:item.serviceName,amountKzt:item.amountKzt,...(item.ruleId?{ruleId:item.ruleId}:{})})));
-  const duration=(slot.endAt.getTime()-slot.startAt.getTime())/60000;
-  return {...cost,bookedAt,consultationType,parking:parking?{durationMinutes:duration,amountKzt:calculateParkingCost(duration,parking),ratePerHourKzt:parking.ratePerHourKzt,freeMinutes:parking.freeMinutes,rounding:parking.rounding,dailyCapKzt:parking.dailyCapKzt}:null};
+  const treatments=(await prisma.visitTreatment.findMany({where:{slotId:slot.id},orderBy:{createdAt:'asc'},select:{serviceName:true,amountKzt:true,ruleId:true,quantity:true,unitPriceKzt:true}}))??[];
+  const cost=calculateVisitCost(slot.bookedAt?slot.consultationPriceKzt??null:slot.doctor.consultationFee,slot.bookedAt?(slot.consultationRuleId&&slot.consultationPriceKzt!==null?{id:slot.consultationRuleId,amountKzt:slot.consultationPriceKzt!}:undefined):visit,treatments.map(item=>({label:`${item.serviceName} · ${item.quantity??1} × ${item.unitPriceKzt??item.amountKzt} KZT`,amountKzt:item.amountKzt,...(item.ruleId?{ruleId:item.ruleId}:{})})));
+  return {...cost,bookedAt,consultationType};
 }
 router.get('/me/appointments/:slotId/cost',requireAuth,requireRole(Role.PATIENT),async(req,res)=>{
   const slot=await prisma.scheduleSlot.findFirst({where:{id:String(req.params.slotId),patientId:req.user!.id},include:{doctor:{select:{consultationFee:true,categoryId:true,locationId:true}}}});
@@ -1150,13 +1076,14 @@ router.get('/me/appointments/:slotId/cost',requireAuth,requireRole(Role.PATIENT)
   res.json(await visitCostFor(slot,req.user!.id));
 });
 /** When the visit was booked: the patient's BOOKED notification, else the slot's last change. Prices are fixed at this time. */
-async function bookedAtFor(slot:{id:string;patientId:string|null;updatedAt:Date}){
+async function bookedAtFor(slot:{id:string;patientId:string|null;updatedAt:Date;bookedAt?:Date|null}){
+  if(slot.bookedAt)return slot.bookedAt;
   const event=slot.patientId?await prisma.notification.findFirst({where:{slotId:slot.id,userId:slot.patientId,type:'BOOKED'},orderBy:{createdAt:'desc'},select:{createdAt:true}}):null;
   return event?.createdAt??slot.updatedAt;
 }
 /** The doctor's own checked-in visit; editable while notes are (from the start until 24 hours after it ended). */
 async function doctorVisit(slotId:string,doctorUserId:string){
-  const slot=await prisma.scheduleSlot.findFirst({where:{id:slotId,doctor:{userId:doctorUserId}},select:{id:true,status:true,patientId:true,startAt:true,endAt:true,updatedAt:true,doctorId:true,doctor:{select:{categoryId:true}}}});
+  const slot=await prisma.scheduleSlot.findFirst({where:{id:slotId,doctor:{userId:doctorUserId}},select:{id:true,status:true,patientId:true,startAt:true,endAt:true,updatedAt:true,bookedAt:true,doctorId:true,doctor:{select:{categoryId:true}}}});
   if(!slot)return null;
   const now=Date.now();
   const editable=slot.status==='OCCUPIED'&&Boolean(slot.patientId)&&slot.startAt.getTime()<=now&&slot.endAt.getTime()>=now-NOTE_WINDOW_MS;
@@ -1173,7 +1100,7 @@ async function treatmentChoices(slot:{doctorId:string;doctor:{categoryId:string}
   const rank={doctor:0,specialty:0,general:1};
   return choices.sort((a,b)=>rank[a.scope]-rank[b.scope]||a.name.localeCompare(b.name));
 }
-const treatmentView=(item:{id:string;serviceCode:string|null;serviceName:string;amountKzt:number;createdAt:Date})=>({id:item.id,code:item.serviceCode,name:item.serviceName,amountKzt:item.amountKzt,createdAt:item.createdAt});
+const treatmentView=(item:{id:string;serviceCode:string|null;serviceName:string;amountKzt:number;quantity?:number;unitPriceKzt?:number|null;createdAt:Date})=>({id:item.id,code:item.serviceCode,name:item.serviceName,amountKzt:item.amountKzt,quantity:item.quantity??1,unitPriceKzt:item.unitPriceKzt??item.amountKzt,createdAt:item.createdAt});
 router.get('/doctors/me/visits/:slotId/treatments',requireAuth,requireRole(Role.DOCTOR),async(req,res)=>{
   const visit=await doctorVisit(String(req.params.slotId),req.user!.id);
   if(!visit)return res.status(404).json({error:'Visit not found.'});
@@ -1183,8 +1110,8 @@ router.get('/doctors/me/visits/:slotId/treatments',requireAuth,requireRole(Role.
   ]);
   res.json({editable:visit.editable,available,added:(added??[]).map(treatmentView)});
 });
-router.post('/doctors/me/visits/:slotId/treatments',requireAuth,requireRole(Role.DOCTOR),async(req,res)=>{
-  const input=z.object({key:z.string().trim().min(1).max(120)}).safeParse(req.body);
+router.post('/doctors/me/visits/:slotId/treatments',requireAuth,requireRole(Role.DOCTOR),requireApprovedDoctor, async(req,res)=>{
+  const input=z.object({key:z.string().trim().min(1).max(120),quantity:z.number().int().min(1).max(30).default(1)}).safeParse(req.body);
   if(!input.success)return res.status(400).json({error:'Choose a treatment from the list.'});
   const visit=await doctorVisit(String(req.params.slotId),req.user!.id);
   if(!visit)return res.status(404).json({error:'Visit not found.'});
@@ -1192,10 +1119,10 @@ router.post('/doctors/me/visits/:slotId/treatments',requireAuth,requireRole(Role
   const choice=(await treatmentChoices(visit.slot,await bookedAtFor(visit.slot))).find(item=>item.key===input.data.key.toLowerCase());
   if(!choice)return res.status(400).json({error:'This treatment has no price for this visit.'});
   if(await prisma.visitTreatment.count({where:{slotId:visit.slot.id}})>=30)return res.status(400).json({error:'A visit can have up to 30 treatments.'});
-  const created=await prisma.visitTreatment.create({data:{slotId:visit.slot.id,serviceCode:choice.code,serviceName:choice.name.slice(0,120),amountKzt:choice.amountKzt,ruleId:choice.ruleId,addedById:req.user!.id}});
+  const created=await prisma.visitTreatment.create({data:{slotId:visit.slot.id,serviceCode:choice.code,serviceName:choice.name.slice(0,120),amountKzt:choice.amountKzt*input.data.quantity,quantity:input.data.quantity,unitPriceKzt:choice.amountKzt,ruleId:choice.ruleId,addedById:req.user!.id}});
   res.status(201).json({treatment:treatmentView(created)});
 });
-router.delete('/doctors/me/visits/:slotId/treatments/:treatmentId',requireAuth,requireRole(Role.DOCTOR),async(req,res)=>{
+router.delete('/doctors/me/visits/:slotId/treatments/:treatmentId',requireAuth,requireRole(Role.DOCTOR),requireApprovedDoctor, async(req,res)=>{
   const visit=await doctorVisit(String(req.params.slotId),req.user!.id);
   if(!visit)return res.status(404).json({error:'Visit not found.'});
   if(!visit.editable)return res.status(409).json({error:'Treatments can be changed until 24 hours after the visit ended.'});
@@ -1203,60 +1130,21 @@ router.delete('/doctors/me/visits/:slotId/treatments/:treatmentId',requireAuth,r
   if(!removed.count)return res.status(404).json({error:'Treatment not found.'});
   res.status(204).end();
 });
-// Demo clock: everyone reads the app time; only an admin can move it.
-const timeState = () => ({ now: new Date().toISOString(), realNow: new Date(realNow()).toISOString(), offsetMinutes: Math.round(clockOffsetMs() / 60_000), enabled: timeControlEnabled() });
-router.get('/time', (_req, res) => res.json(timeState()));
-const MAX_OFFSET_MINUTES = 60 * 24 * 60;
-router.post('/admin/time', requireAuth, requireRole(Role.ADMIN), async (req, res) => {
-  if (!timeControlEnabled()) return res.status(403).json({ error: 'Time control is turned off on this server.' });
-  const input = z.union([
-    z.object({ offsetMinutes: z.number().int().min(-MAX_OFFSET_MINUTES).max(MAX_OFFSET_MINUTES) }),
-    z.object({ at: z.coerce.date() }),
-  ]).safeParse(req.body);
-  if (!input.success) return res.status(400).json({ error: 'Choose an offset of up to 60 days or a valid date and time.' });
-  const offsetMs = 'at' in input.data ? input.data.at.getTime() - realNow() : input.data.offsetMinutes * 60_000;
-  if (Math.abs(offsetMs) > MAX_OFFSET_MINUTES * 60_000) return res.status(400).json({ error: 'The demo time can be at most 60 days from real time.' });
-  setClockOffset(offsetMs);
-  // Run the time-based jobs now so their effect is visible right away instead of on the next timer tick.
-  const [released, reminders] = await Promise.all([
-    releaseUnattendedSlots().catch(() => ({ count: 0 })),
-    sendUpcomingReminders().catch(() => ({ count: 0 })),
-  ]);
-  res.json({ ...timeState(), released: released.count, reminders: reminders.count });
+router.post('/internal/jobs',rateLimit({windowMs:60_000,max:10}),async(req,res)=>{
+  const secret=config.JOBS_SECRET;const supplied=req.header('authorization')?.replace(/^Bearer /,'')??'';
+  if(!secret||Buffer.byteLength(secret)!==Buffer.byteLength(supplied)||!timingSafeEqual(Buffer.from(secret),Buffer.from(supplied)))return res.status(401).json({error:'Unauthorized'});
+  const released=await releaseUnattendedSlots();const reminders=await sendUpcomingReminders();const emails=await retryPendingEmails();
+  res.json({released:released.count,reminders:reminders.count,emails:emails.count});
 });
-router.get('/admin/statistics',requireAuth,requireRole(Role.ADMIN),async(req,res)=>{
+router.get('/time', (_req,res) => res.json({now:new Date().toISOString(),realNow:new Date().toISOString(),offsetMinutes:0,enabled:false}));
+router.get('/manager/statistics',requireAuth,requireRole(Role.MANAGER),async(req,res)=>{
   const from=typeof req.query.from==='string'?new Date(req.query.from):new Date(Date.now()-7*86_400_000);
   const to=typeof req.query.to==='string'?new Date(req.query.to):new Date();
   if(!Number.isFinite(from.getTime())||!Number.isFinite(to.getTime())||from>=to)return res.status(400).json({error:'Invalid date range.'});
   const period=typeof req.query.period==='string'?req.query.period:'day';if(!['day','week','month'].includes(period))return res.status(400).json({error:'Invalid report period.'});res.json(await getAdminStatistics(from,to,period as 'day'|'week'|'month'));
 });
-router.post('/admin/integrity/run',requireAuth,requireRole(Role.ADMIN),async(_req,res)=>{
-  try{res.json(await runAndStoreIntegrity());}catch{res.status(500).json({error:'Integrity checks could not be completed.'});}
-});
-/** Refused medical-record reads and writes, newest first. Who tried, which action and whose record; never the record content. */
-router.get('/admin/security/access-attempts',requireAuth,requireRole(Role.ADMIN),async(_req,res)=>{
-  const since=new Date(Date.now()-7*24*60*60*1000);
-  const [rows,lastWeek]=await Promise.all([
-    prisma.historyAccessAudit.findMany({orderBy:{createdAt:'desc'},take:50,select:{id:true,createdAt:true,actorRole:true,endpoint:true,targetPatientId:true,actor:{select:{firstName:true,lastName:true}}}}),
-    prisma.historyAccessAudit.count({where:{createdAt:{gte:since}}}),
-  ]);
-  const patientIds=Array.from(new Set((rows??[]).map(row=>row.targetPatientId).filter(id=>id&&id!=='unknown')));
-  const patients=patientIds.length?(await prisma.user.findMany({where:{id:{in:patientIds},role:Role.PATIENT},select:{id:true,firstName:true,lastName:true}}))??[]:[];
-  const patientName=new Map(patients.map(patient=>[patient.id,`${patient.firstName} ${patient.lastName}`]));
-  res.json({lastWeek:lastWeek??0,attempts:(rows??[]).map(row=>({id:row.id,createdAt:row.createdAt,actor:row.actor?`${row.actor.firstName} ${row.actor.lastName}`:null,actorRole:row.actorRole,action:row.endpoint,patient:patientName.get(row.targetPatientId)??null}))});
-});
-router.get('/admin/integrity/runs',requireAuth,requireRole(Role.ADMIN),async(_req,res)=>{
-  const runs=(await prisma.integrityRun.findMany({orderBy:{startedAt:'desc'},take:30}))??[];
-  // The latest run's flagged records are described as they are now, so the admin sees who and what to fix.
-  const latest=runs.find(run=>run.status==='complete'&&Array.isArray(run.results));
-  if(latest){
-    const results=latest.results as unknown as IntegrityCheck[];
-    (latest as unknown as {results:unknown}).results=await Promise.all(results.map(async check=>check.count>0?{...check,samples:await describeSamples(check.id,check.sampleIds).catch(()=>[])}:check));
-  }
-  res.json({runs});
-});
-router.get('/admin/reference/categories',requireAuth,requireRole(Role.ADMIN),async(_req,res)=>res.json({categories:await prisma.category.findMany({include:{_count:{select:{doctors:true}}},orderBy:{name:'asc'}})}));
-router.get('/admin/reference/locations',requireAuth,requireRole(Role.ADMIN),async(_req,res)=>{
+router.get('/manager/reference/categories',requireAuth,requireRole(Role.MANAGER),async(_req,res)=>res.json({categories:await prisma.category.findMany({include:{_count:{select:{doctors:true}}},orderBy:{name:'asc'}})}));
+router.get('/manager/reference/locations',requireAuth,requireRole(Role.MANAGER),async(_req,res)=>{
   const [locations,doctors]=await Promise.all([
     prisma.location.findMany({orderBy:[{name:'asc'}]}),
     prisma.doctor.findMany({where:{locationId:{not:null}},select:{locationId:true,_count:{select:{scheduleSlots:true}}}}),
@@ -1272,11 +1160,11 @@ router.get('/admin/reference/locations',requireAuth,requireRole(Role.ADMIN),asyn
   }
   res.json({locations:locations.map(location=>({...location,usage:usage.get(location.id)??{doctors:0,slots:0}}))});
 });
-router.get('/admin/reference/audit',requireAuth,requireRole(Role.ADMIN),async(_req,res)=>{
+router.get('/manager/reference/audit',requireAuth,requireRole(Role.MANAGER),async(_req,res)=>{
   const audits=await prisma.referenceDataAudit.findMany({orderBy:{createdAt:'desc'},take:50,include:{actor:{select:{firstName:true,lastName:true}}}});
   res.json({audits});
 });
-router.post('/admin/reference/locations',requireAuth,requireRole(Role.ADMIN),async(req,res)=>{
+router.post('/manager/reference/locations',requireAuth,requireRole(Role.MANAGER),async(req,res)=>{
   const parsedInput=z.object({name:z.string().trim().min(1).max(120),kind:z.enum(LOCATION_LEVELS as [LocationKind,...LocationKind[]]),parentId:z.string().nullable().optional()}).safeParse(req.body);
   if(!parsedInput.success)return res.status(400).json({error:'Location values are invalid.'});
   const input=parsedInput.data;
@@ -1288,7 +1176,7 @@ router.post('/admin/reference/locations',requireAuth,requireRole(Role.ADMIN),asy
   const location=await prisma.$transaction(async tx=>{const created=await tx.location.create({data:{...input,parentId:input.parentId??null}});await tx.referenceDataAudit.create({data:{actorId:req.user!.id,entity:'location',entityId:created.id,action:'created',newValue:{name:created.name,kind:created.kind,parentId:created.parentId}}});return created;});
   res.status(201).json({location});
 });
-router.patch('/admin/reference/locations/:id',requireAuth,requireRole(Role.ADMIN),async(req,res)=>{
+router.patch('/manager/reference/locations/:id',requireAuth,requireRole(Role.MANAGER),async(req,res)=>{
   // Locations are renamed or (de)activated in place; moving one to another parent is not offered.
   const parsedInput=z.object({name:z.string().trim().min(1).max(120).optional(),active:z.boolean().optional()}).strict().safeParse(req.body);
   if(!parsedInput.success)return res.status(400).json({error:'Location values are invalid.'});
@@ -1302,6 +1190,7 @@ router.patch('/admin/reference/locations/:id',requireAuth,requireRole(Role.ADMIN
     const updated=await tx.location.update({where:{id},data:{...(input.name!==undefined?{name:input.name}:{}),...(input.active!==undefined?{active:input.active}:{})}});
     // A renamed city, clinic or office changes the place doctors show to patients: copy the new names onto them.
     if(input.name!==undefined&&input.name!==old.name){
+      if(old.kind==='city')await tx.doctor.updateMany({where:{locationId:null,city:old.name},data:{city:input.name}});
       const byId=await loadLocations(tx);
       for(const officeId of officesUnder(byId,id)){
         const path=officePath(byId,officeId);
@@ -1314,7 +1203,7 @@ router.patch('/admin/reference/locations/:id',requireAuth,requireRole(Role.ADMIN
   });
   res.json({location});
 });
-router.post('/admin/reference/categories',requireAuth,requireRole(Role.ADMIN),async(req,res)=>{
+router.post('/manager/reference/categories',requireAuth,requireRole(Role.MANAGER),async(req,res)=>{
   const parsedInput=z.object({name:z.string().trim().min(2).max(80)}).safeParse(req.body);
   if(!parsedInput.success)return res.status(400).json({error:'Category name is invalid.'});
   const name=parsedInput.data.name;
@@ -1323,7 +1212,7 @@ router.post('/admin/reference/categories',requireAuth,requireRole(Role.ADMIN),as
   const category=await prisma.$transaction(async tx=>{const created=await tx.category.create({data:{name}});await tx.referenceDataAudit.create({data:{actorId:req.user!.id,entity:'category',entityId:created.id,action:'created',newValue:{name:created.name,active:created.active}}});return created;});
   res.status(201).json({category});
 });
-router.patch('/admin/reference/categories/:id',requireAuth,requireRole(Role.ADMIN),async(req,res)=>{
+router.patch('/manager/reference/categories/:id',requireAuth,requireRole(Role.MANAGER),async(req,res)=>{
   const parsedInput=z.object({name:z.string().trim().min(2).max(80).optional(),active:z.boolean().optional()}).safeParse(req.body);
   if(!parsedInput.success)return res.status(400).json({error:'Category values are invalid.'});
   const input=parsedInput.data;const id=String(req.params.id);

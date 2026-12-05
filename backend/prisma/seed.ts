@@ -31,7 +31,7 @@ type GeneratedDoctor = {
   phone: string;
   categoryName: string;
   office: string;
-  consultationFee: number;
+  consultationFee:number;
 };
 
 const FIRST_NAMES: ReadonlyArray<{ name: string; gender: Gender }> = [
@@ -154,6 +154,7 @@ function prepareDoctors(): GeneratedDoctor[] {
 }
 
 async function main() {
+  if(await prisma.scheduleSlot.count()||await prisma.medicalEntry.count()||await prisma.doctorApplication.count())throw new Error('Seed is for an empty demo database only. Existing visits, records and applications must be preserved.');
   const doctorsToSeed = prepareDoctors();
   // Hash once and reuse the hash for all alpha-test accounts.
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 12);
@@ -161,9 +162,10 @@ async function main() {
   const report = await prisma.$transaction(async (tx) => {
     // Preserve patients and all patient-owned data. Doctor schedules cascade from doctors.
     await tx.doctor.deleteMany({});
-    await tx.user.deleteMany({ where: { role: { in: [Role.DOCTOR, Role.ADMIN, Role.FRONT_DESK] } } });
+    await tx.user.deleteMany({ where: { role: { in: [Role.DOCTOR, Role.MANAGER, Role.FRONT_DESK] } } });
     await tx.category.deleteMany({});
 
+    if(!await tx.location.findFirst({where:{kind:'city',name:'Almaty'}}))await tx.location.create({data:{name:'Almaty',kind:'city'}});
     await tx.category.createMany({ data: CATEGORY_NAMES.map((name) => ({ name })) });
     const categories = await tx.category.findMany({ where: { name: { in: [...CATEGORY_NAMES] } } });
     const categoryByName = new Map(categories.map((category) => [category.name, category]));
@@ -182,8 +184,8 @@ async function main() {
         email: 'admin@happypatient.kz',
         passwordHash,
         firstName: 'System',
-        lastName: 'Administrator',
-        role: Role.ADMIN
+        lastName: 'Manager',
+        role: Role.MANAGER
       }
     });
     await tx.user.create({
@@ -206,7 +208,7 @@ async function main() {
       const category = categoryByName.get(doctor.categoryName);
       if (!userId) throw new Error(`Missing seeded user for ${doctor.email}`);
       if (!category) throw new Error(`Missing seeded category for ${doctor.categoryName}`);
-      return { userId, categoryId: category.id, office: doctor.office, consultationFee: doctor.consultationFee };
+      return { userId, categoryId: category.id, office: doctor.office, city:'Almaty',clinicName:'Demo Clinic',streetAddress:'10 Abay Avenue',verificationStatus:'APPROVED' as const,consultationFee: doctor.consultationFee };
     });
     await tx.doctor.createMany({ data: doctorRows });
 
@@ -214,7 +216,7 @@ async function main() {
       tx.category.count(),
       tx.doctor.count(),
       tx.user.count({ where: { role: Role.DOCTOR } }),
-      tx.user.count({ where: { role: Role.ADMIN } }),
+      tx.user.count({ where: { role: Role.MANAGER } }),
       tx.doctor.findMany({
         include: {
           user: { select: { id: true, email: true, phone: true, firstName: true, lastName: true } },
@@ -262,7 +264,7 @@ async function main() {
   console.log(`Total categories: ${report.categoryCount}`);
   console.log(`Total doctors: ${report.doctorCount}`);
   console.log(`Total doctor users: ${report.doctorUserCount}`);
-  console.log(`Admin users: ${report.adminUserCount}`);
+  console.log(`Manager users: ${report.adminUserCount}`);
   console.log('Doctor count per category:');
   for (const categoryName of CATEGORY_NAMES) {
     console.log(`- ${categoryName}: ${report.categoryCounts.get(categoryName) ?? 0}`);

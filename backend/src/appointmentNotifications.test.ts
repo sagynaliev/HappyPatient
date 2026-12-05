@@ -34,7 +34,7 @@ describe('appointment delivery', () => {
   it('suppresses repeated and concurrent events before generating PDFs or sending email', async () => {
     await Promise.all([recordAppointmentNotification(input), recordAppointmentNotification(input), recordAppointmentNotification(input)]);
     expect(mocks.send).toHaveBeenCalledOnce();
-    expect(mocks.updateMany).toHaveBeenCalledOnce();
+    expect(mocks.updateMany).toHaveBeenCalledTimes(2);
   });
   it('permits a new booking occurrence on the same reused slot', async () => {
     await recordAppointmentNotification({ ...input, event: 'BOOKED', receipt: undefined, occurrenceId: 'booking-1' });
@@ -52,7 +52,7 @@ describe('appointment delivery', () => {
   it('never sends a check-in email without a receipt', async () => {
     await recordAppointmentNotification({ ...input, receipt: undefined });
     expect(mocks.send).not.toHaveBeenCalled();
-    expect(mocks.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'FAILED' }) }));
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({status:'FAILED'})}));
   });
   it('records local notifications when email is unconfigured', async () => {
     mocks.config.RESEND_API_KEY = undefined;
