@@ -37,7 +37,7 @@ export default function AdminTimePage() {
     setBusy(true);
     setError("");
     try {
-      const result = await api<TimeResult>("/admin/time", { method: "POST", body: JSON.stringify(body) });
+      const result = await api<TimeResult>("/manager/time", { method: "POST", body: JSON.stringify(body) });
       setState(result);
       const effects = [result.released && `${result.released} unconfirmed ${result.released === 1 ? "booking" : "bookings"} released`, result.reminders && `${result.reminders} ${result.reminders === 1 ? "reminder" : "reminders"} sent`].filter(Boolean).join(" · ");
       toast.success(label, effects || `Platform time is now ${show(result.now)}.`);

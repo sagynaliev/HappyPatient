@@ -13,16 +13,6 @@ function memberDate(value: string) {
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Almaty" }).format(new Date(value));
 }
 
-function draftFrom(doctor: DoctorProfile) {
-  return {
-    city: doctor.city || "",
-    clinicName: doctor.clinicName || "",
-    streetAddress: doctor.streetAddress || "",
-    officeNumber: doctor.officeNumber || "",
-    locationId: doctor.locationId || "",
-  };
-}
-
 export default function ProfilePage() {
   const { user, refreshProfile, updateProfile } = useAuth();
   const [profile, setProfile] = useState<ProfileUser | null>(null);
@@ -30,9 +20,6 @@ export default function ProfilePage() {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [doctorProfile, setDoctorProfile] = useState<DoctorProfile | null>(null);
-  const [locationDraft, setLocationDraft] = useState({ city: "", clinicName: "", streetAddress: "", officeNumber: "", locationId: "" });
-  const [offices, setOffices] = useState<ClinicOffice[]>([]);
-  const [savingLocation, setSavingLocation] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [draft, setDraft] = useState({ firstName: "", lastName: "", phone: "" });
@@ -45,14 +32,8 @@ export default function ProfilePage() {
       setProfile(result);
       setDraft({ firstName: result.firstName, lastName: result.lastName, phone: result.phone || "" });
       if (result.role === "DOCTOR") {
-        const [{ doctor }, officeList] = await Promise.all([
-          authApi.doctorProfile(),
-          // The picker falls back to a typed office number if the list can't be loaded.
-          authApi.doctorOffices().then((result) => result.offices).catch(() => [] as ClinicOffice[]),
-        ]);
+        const {doctor} = await authApi.doctorProfile();
         setDoctorProfile(doctor);
-        setOffices(officeList);
-        setLocationDraft(draftFrom(doctor));
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to load profile information. Please try again.");
@@ -65,7 +46,7 @@ export default function ProfilePage() {
 
   if (!user) return <Navigate to="/login" replace />;
 
-  const roleName = user.role.charAt(0) + user.role.slice(1).toLocaleLowerCase();
+  const roleName = {PATIENT:"Patient",DOCTOR:"Doctor",MANAGER:"Manager",FRONT_DESK:"Front desk"}[user.role];
 
   function beginEdit() {
     if (!profile) return;
@@ -101,32 +82,6 @@ export default function ProfilePage() {
     }
   }
 
-  async function saveLocation(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSavingLocation(true);
-    setError("");
-    setMessage("");
-    try {
-      const { doctor } = await authApi.updateLocation({
-        city: locationDraft.city.trim() || null,
-        clinicName: locationDraft.clinicName.trim() || null,
-        streetAddress: locationDraft.streetAddress.trim() || null,
-        officeNumber: locationDraft.officeNumber.trim() || null,
-        ...(offices.length ? { locationId: locationDraft.locationId || null } : {}),
-      });
-      setDoctorProfile(doctor);
-      setLocationDraft(draftFrom(doctor));
-      setMessage("Clinic location updated.");
-      toast.success("Clinic location updated");
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to update clinic location. Please try again.");
-    } finally {
-      setSavingLocation(false);
-    }
-  }
-
-  const chosenOffice = offices.find((office) => office.id === locationDraft.locationId);
-
   const field = (id: string, label: string, value: string, type = "text", readOnly = true, onChange?: (next: string) => void) => (
     <label className="pp-field" htmlFor={id} key={id}>
       <span>{label}</span>
@@ -137,7 +92,7 @@ export default function ProfilePage() {
   return (
     <div className="patient-profile-page">
       <div className="pp-container">
-        <Link className="bk-back" to={user.role === "DOCTOR" ? "/doctor/dashboard" : user.role === "ADMIN" ? "/admin/dashboard" : "/dashboard"}>← Back to dashboard</Link>
+        <Link className="bk-back" to={user.role === "DOCTOR" ? "/doctor/dashboard" : user.role === "MANAGER" ? "/manager/dashboard" : "/dashboard"}>← Back to dashboard</Link>
         <header className="pp-heading"><h1>My Profile</h1><p>Your personal information and account preferences.</p></header>
 
         {error && !editing && !profile && <div className="pp-alert" role="alert"><span>{error}</span><button type="button" onClick={() => void load()}>Retry</button></div>}
@@ -164,39 +119,11 @@ export default function ProfilePage() {
           {user.role === "DOCTOR" && doctorProfile && (
             <section className="pp-information" aria-labelledby="doctor-profile-heading">
               <div className="pp-section-heading"><div><h2 id="doctor-profile-heading">Professional information</h2><p>These details come from your doctor profile.</p></div></div>
-              <form onSubmit={saveLocation}>
-                <div className="pp-field-grid">
-                  {field("pp-specialty", "Specialty", doctorProfile.category.name)}
-                  {field("pp-consultation-fee", "Consultation fee", doctorProfile.consultationFee === undefined ? "Not provided" : `${doctorProfile.consultationFee.toLocaleString("en-US")} KZT`)}
-                  {field("pp-city", "City", chosenOffice ? chosenOffice.city : locationDraft.city, "text", Boolean(chosenOffice), (value) => setLocationDraft((current) => ({ ...current, city: value })))}
-                  {field("pp-clinic-name", "Clinic name", chosenOffice ? chosenOffice.clinic : locationDraft.clinicName, "text", Boolean(chosenOffice), (value) => setLocationDraft((current) => ({ ...current, clinicName: value })))}
-                  {field("pp-street-address", "Street address", locationDraft.streetAddress, "text", false, (value) => setLocationDraft((current) => ({ ...current, streetAddress: value })))}
-                  {offices.length ? (
-                    <label className="pp-field" htmlFor="pp-office">
-                      <span>Office</span>
-                      <select id="pp-office" value={locationDraft.locationId} onChange={(event) => setLocationDraft((current) => ({ ...current, locationId: event.target.value }))}>
-                        <option value="">Choose from the clinic list</option>
-                        {offices.map((office) => <option key={office.id} value={office.id}>{office.city} › {office.clinic} › {office.floor} › {office.name}</option>)}
-                      </select>
-                    </label>
-                  ) : field("pp-office-number", "Cabinet / office number", locationDraft.officeNumber, "text", false, (value) => setLocationDraft((current) => ({ ...current, officeNumber: value })))}
-                </div>
-                <div className="pp-form-actions">
-                  <button
-                    className="pp-save"
-                    type="submit"
-                    disabled={savingLocation || (
-                      locationDraft.city === (doctorProfile.city || "")
-                      && locationDraft.clinicName === (doctorProfile.clinicName || "")
-                      && locationDraft.streetAddress === (doctorProfile.streetAddress || "")
-                      && locationDraft.officeNumber === (doctorProfile.officeNumber || "")
-                      && locationDraft.locationId === (doctorProfile.locationId || "")
-                    )}
-                  >
-                    {savingLocation ? "Saving…" : "Save clinic location"}
-                  </button>
-                </div>
-              </form>
+              <div className="pp-field-grid">
+                {field("pp-specialty","Specialty",doctorProfile.category.name)}
+                {field("pp-practice","Practice address",[doctorProfile.city,doctorProfile.clinicName,doctorProfile.streetAddress,doctorProfile.officeNumber].filter(Boolean).join(', ')||'Not set yet')}
+              </div>
+              <div className="pp-form-actions"><Link className="pp-save" to="/doctor/practice">Manage practice address</Link><Link to="/doctor/application">View verification</Link></div>
             </section>
           )}
 

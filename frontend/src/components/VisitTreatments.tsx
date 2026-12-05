@@ -32,7 +32,7 @@ export function useVisitTreatments(slotId: string, enabled: boolean, refreshKey 
     setBusy(true);
     const saved: VisitTreatment[] = [];
     try {
-      for (const pick of picks) for (let index = 0; index < pick.count; index += 1) saved.push((await authApi.addVisitTreatment(slotId, pick.key)).treatment);
+      for (const pick of picks) saved.push((await authApi.addVisitTreatment(slotId, pick.key, pick.count)).treatment);
       toast.success(saved.length === 1 ? "Treatment added" : `${saved.length} treatments added`, money(saved.reduce((sum, item) => sum + item.amountKzt, 0)));
       return true;
     } catch (caught) {
@@ -67,7 +67,7 @@ export function TreatmentTimelineBlock({ items, editable, busy, onRemove }: { it
       <ul>
         {items.map((item) => (
           <li key={item.id}>
-            <span className="mh-treatments-name">{item.name}{item.code && <small>{item.code}</small>}</span>
+            <span className="mh-treatments-name">{item.name}<small>{item.quantity??1} × {money(item.unitPriceKzt??item.amountKzt)}{item.code?" · "+item.code:""}</small></span>
             <span className="mh-treatments-time">{time(item.createdAt)}</span>
             <span className="mh-treatments-price">{money(item.amountKzt)}</span>
             {editable && <button type="button" className="mh-treatments-remove" disabled={busy} aria-label={`Remove ${item.name}`} onClick={() => onRemove(item)}><Icon name="close" size={15} /></button>}
@@ -120,7 +120,7 @@ export function AddTreatmentDialog({ available, specialty, busy, loading = false
         <div className="tr-list">
           {loading ? <p className="tr-empty" role="status">Loading treatments…</p>
             : error ? <p className="tr-empty" role="alert">{error}</p>
-            : available.length === 0 ? <p className="tr-empty">No treatments have a price for this booking. An administrator can add them under Pricing. The specialty must match and the price must be effective on the date the appointment was booked.</p>
+            : available.length === 0 ? <p className="tr-empty">No treatments have a price for this booking. A manager can add them under Pricing. The specialty must match and the price must be effective on the date the appointment was booked.</p>
             : groups.length === 0 ? <p className="tr-empty">Nothing matches “{query.trim()}”.</p>
             : groups.map((group) => (
               <section key={group.title} aria-label={group.title}>

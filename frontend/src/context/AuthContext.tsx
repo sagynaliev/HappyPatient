@@ -13,6 +13,7 @@ type AuthContextValue = {
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (data: Record<string, unknown>) => Promise<string>;
+  registerDoctor: (data: Record<string, unknown>) => Promise<void>;
   logout: () => void;
   refreshProfile: () => Promise<ProfileUser>;
   updateProfile: (data: ProfileUpdate) => Promise<ProfileUser>;
@@ -55,6 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         save(result);
         return result.notification?.message || "Confirmation notification recorded for local development.";
       },
+      registerDoctor: async (data: Record<string, unknown>) => save(await authApi.registerDoctor(data)),
       refreshProfile,
       updateProfile,
       logout: () => {

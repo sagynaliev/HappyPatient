@@ -16,7 +16,7 @@ const destinationFor = (item: AppNotification, role: Role) => {
   if (!item.slotId) return "/profile";
   if (role === "DOCTOR") return `/doctor/visits/${encodeURIComponent(item.slotId)}`;
   if (role === "FRONT_DESK") return "/front-desk";
-  if (role === "ADMIN") return "/admin/appointments";
+  if (role === "MANAGER") return "/manager/appointments";
   return `/appointments?appointmentId=${encodeURIComponent(item.slotId)}`;
 };
 const relativeTime = (value: string) => {

@@ -16,6 +16,7 @@ type SlotManagementModalProps = {
   onVisitPurposeChange: (value: string) => void;
   onUpdate: (status: ScheduleSlot["status"], releaseBooking?: boolean, cancellationReason?: string) => void;
   onConfirmRelease: () => void;
+  onRemove?:()=>void;
 };
 
 const time = (value: string) => new Intl.DateTimeFormat("en-GB", {
@@ -52,8 +53,9 @@ export function SlotManagementModal({
   onPatientIdChange,
   onVisitPurposeChange,
   onUpdate,
-  onConfirmRelease,
+  onConfirmRelease,onRemove,
 }: SlotManagementModalProps) {
+  const [confirmingRemove,setConfirmingRemove]=useState(false);
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -159,6 +161,8 @@ export function SlotManagementModal({
               {busy ? "Updating…" : "Mark as available"}
             </button>
           )}
+
+          {!loading&&!error&&slot.status==='FREE'&&new Date(slot.startAt)>new Date()&&onRemove&&<div className="slot-modal-remove">{confirmingRemove?<><p>Remove this time from your published availability?</p><div className="ob-actions"><button className="button button-outline" type="button" disabled={busy} onClick={()=>setConfirmingRemove(false)}>Keep time</button><button className="button button-outline" type="button" disabled={busy} onClick={onRemove}>Remove time</button></div></>:<button className="button button-outline" type="button" disabled={busy} onClick={()=>setConfirmingRemove(true)}>Remove availability</button>}</div>}
 
           {!loading && !error && slot.status === "BOOKED" && !confirmingRelease && (
             <button className="button button-outline slot-modal-release" type="button" disabled={busy} onClick={onConfirmRelease}>
