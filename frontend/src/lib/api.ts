@@ -29,7 +29,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   return data as T;
 }
 
-export type Role = 'PATIENT' | 'DOCTOR' | 'ADMIN' | 'FRONT_DESK';
+export type Role = 'PATIENT' | 'DOCTOR' | 'MANAGER' | 'FRONT_DESK';
 export type User = {
   id: string;
   email: string;
@@ -37,7 +37,11 @@ export type User = {
   lastName: string;
   phone?: string | null;
   role: Role;
+  doctorVerificationStatus?: 'PENDING' | 'APPROVED' | 'REJECTED' | null;
 };
+export type QualificationUpload = { name: string; type: string; base64: string };
+export type DoctorApplication = { documentName: string; documentType: string; documentSize: number; submittedAt: string; reviewedAt: string | null; rejectionReason: string | null; version: number };
+export type ApplicationProfile = { id: string; verificationStatus: 'PENDING' | 'APPROVED' | 'REJECTED'; category: { id: string; name: string }; application: DoctorApplication | null };
 export type ProfileUser = User & { maskedIin: string | null; createdAt: string };
 export type ProfileUpdate = { firstName: string; lastName: string; phone: string | null };
 export type Doctor = {
@@ -47,7 +51,7 @@ export type Doctor = {
   clinicName?: string | null;
   streetAddress?: string | null;
   officeNumber?: string | null;
-  consultationFee: number;
+  consultationFee: number|null;
   category: { id: string; name: string };
   user: { firstName: string; lastName: string; email: string };
   scheduleSlots: Array<{ id: string; startAt: string; endAt: string }>;
@@ -74,7 +78,7 @@ export function consultationLabel(type?: string | null) {
 }
 /** A priced treatment the doctor can record on a visit (price from the rule in force when it was booked). */
 export type TreatmentChoice = { key: string; code: string | null; name: string; amountKzt: number; ruleId: string; scope?: 'doctor' | 'specialty' | 'general' };
-export type VisitTreatment = { id: string; code: string | null; name: string; amountKzt: number; createdAt: string };
+export type VisitTreatment = {quantity?:number;unitPriceKzt?:number; id: string; code: string | null; name: string; amountKzt: number; createdAt: string };
 /** An active office from the clinic's reference list. */
 export type ClinicOffice = { id: string; name: string; floor: string; clinic: string; city: string };
 export type DoctorProfile = {
@@ -85,20 +89,20 @@ export type DoctorProfile = {
   clinicName?: string | null;
   streetAddress?: string | null;
   officeNumber?: string | null;
-  consultationFee?: number;
+  consultationFee?: number|null;
   category: { name: string };
   user?: { firstName: string; lastName: string };
 };
 export type PatientAppointment = {
   /** Visit price with the pricing rules in force when it was booked. */
-  priceKzt?: number;
+  priceKzt?: number|null;
   id: string;
   startAt: string;
   endAt: string;
   status: 'FREE' | 'BOOKED' | 'OCCUPIED';
   visitPurpose?: string | null;
   consultationType?: string | null;
-  doctor: { id?: string; name: string; specialty: string; office: string | null; consultationFee: number };
+  doctor: { id?: string; name: string; specialty: string; office: string | null; consultationFee: number|null };
   reference?: string;
   checkedInAt?: string | null;
 };
@@ -115,12 +119,12 @@ export type CancelledAppointment = {
   cancelledBy: 'PATIENT' | 'CLINIC';
   createdAt: string;
   reference?: string;
-  doctor: { name: string; specialty: string; office: string | null; consultationFee: number };
+  doctor: { name: string; specialty: string; office: string | null; consultationFee: number|null };
 };
-export type AvailabilityDoctor = { id: string; name: string; specialty: string; office: string | null; consultationFee: number; slots: Array<{ id: string; startAt: string; endAt: string }> };
+export type AvailabilityDoctor = { id: string; name: string; specialty: string; office: string | null; consultationFee: number|null; slots: Array<{ id: string; startAt: string; endAt: string }> };
 export type FrontDeskAppointment = { id: string; startAt: string; endAt: string; status: ScheduleSlot['status']; visitPurpose?: string | null; checkedInAt?: string | null; reference: string; patient: { id: string; name: string; email: string; phone: string | null } | null; doctor: { name: string; specialty: string; office: string | null } };
 export type AppNotification = { id: string; slotId?: string | null; type: string; channel: string; status: string; subject: string; message: string; createdAt: string; readAt?: string | null };
-export type Receipt = {
+export type Receipt = {emailStatus?:string;slotId?:string;
   id: string;
   reference: string;
   status: string;
@@ -129,7 +133,7 @@ export type Receipt = {
   patientMaskedIin?: string | null;
   doctor: string;
   specialty?: string;
-  consultationFee?: number;
+  consultationFee?: number|null;
   clinic?: string | null;
   address?: string | null;
   office?: string | null;
@@ -143,7 +147,7 @@ export type AdminMetrics = {
   totalUsers: number;
   patients: number;
   doctors: number;
-  admins: number;
+  managers: number;
   appointments: number;
   pendingReviews: number;
   recentUsers: Array<{ id: string; firstName: string; lastName: string; email: string; role: Role; createdAt: string }>;
@@ -155,7 +159,8 @@ export type AdminDoctorRecord = {
   email: string;
   specialty: string;
   office: string | null;
-  status: 'verified' | 'pending' | 'needs-info' | 'rejected';
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  application?: DoctorApplication | null;
   createdAt: string;
   scheduleSlots: Array<{ startAt: string; endAt: string; status: string }>;
 };
@@ -166,9 +171,12 @@ export const authApi = {
     api<AuthResponse>('/auth/login', { method: 'POST', body: JSON.stringify(body) }),
   register: (body: Record<string, unknown>) =>
     api<AuthResponse>('/auth/register', { method: 'POST', body: JSON.stringify(body) }),
+  registerDoctor: (body: Record<string, unknown>) => api<AuthResponse>('/auth/doctor/register', { method: 'POST', body: JSON.stringify(body) }),
+  myApplication: () => api<{ doctor: ApplicationProfile }>('/doctors/me/application'),
+  resubmitApplication: (body: { categoryId: string; document: QualificationUpload }) => api('/doctors/me/application', { method: 'PUT', body: JSON.stringify(body) }),
   doctorProfile: () => api<{ doctor: DoctorProfile }>('/doctors/me'),
   visitTreatments: (slotId: string) => api<{ editable: boolean; available: TreatmentChoice[]; added: VisitTreatment[] }>(`/doctors/me/visits/${encodeURIComponent(slotId)}/treatments`),
-  addVisitTreatment: (slotId: string, key: string) => api<{ treatment: VisitTreatment }>(`/doctors/me/visits/${encodeURIComponent(slotId)}/treatments`, { method: 'POST', body: JSON.stringify({ key }) }),
+  addVisitTreatment: (slotId: string, key: string, quantity=1) => api<{ treatment: VisitTreatment }>(`/doctors/me/visits/${encodeURIComponent(slotId)}/treatments`, { method: 'POST', body: JSON.stringify({ key, quantity }) }),
   removeVisitTreatment: (slotId: string, treatmentId: string) => api<void>(`/doctors/me/visits/${encodeURIComponent(slotId)}/treatments/${encodeURIComponent(treatmentId)}`, { method: 'DELETE' }),
   updateOffice: (office: string) => api<{ doctor: DoctorProfile }>('/doctors/me/office', { method: 'PATCH', body: JSON.stringify({ office }) }),
   doctorOffices: () => api<{ offices: ClinicOffice[] }>('/doctors/me/offices'),
@@ -182,9 +190,10 @@ export const authApi = {
   bookSlot: (doctorId: string, slotId: string, visitPurpose: string, channel: ConsultationChannel = 'in-person') =>
     api<{ slot: ScheduleSlot; reference?: string }>(`/doctors/${encodeURIComponent(doctorId)}/schedule/${encodeURIComponent(slotId)}/book`, { method: 'POST', body: JSON.stringify({ visitPurpose, channel }) }),
   /** The patient's price with this doctor now, in person and online; visitKind follows their history with the doctor. */
-  consultationPrices: (doctorId: string) => api<{ visitKind: VisitKind; prices: Record<ConsultationChannel, number> }>(`/doctors/${encodeURIComponent(doctorId)}/consultation-prices`),
+  consultationPrices: (doctorId: string) => api<{ visitKind: VisitKind; prices: Record<ConsultationChannel, number|null> }>(`/doctors/${encodeURIComponent(doctorId)}/consultation-prices`),
   updateSlot: (slotId: string, body: { status: ScheduleSlot['status']; patientId?: string; visitPurpose?: string; releaseBooking?: boolean; cancellationReason?: string }) =>
     api<{ slot: ScheduleSlot }>(`/doctors/me/schedule/${encodeURIComponent(slotId)}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  removeAvailability:(slotId:string)=>api<void>('/doctors/me/schedule/'+encodeURIComponent(slotId),{method:'DELETE'}),
   slotDetails: (slotId: string) => api<{ slot: ScheduleSlot }>(`/doctors/me/schedule/${encodeURIComponent(slotId)}`),
   me: () => api<{ user: ProfileUser }>('/me'),
   updateProfile: (body: ProfileUpdate) => api<{ user: ProfileUser }>('/me', { method: 'PATCH', body: JSON.stringify(body) }),
@@ -203,15 +212,15 @@ export const authApi = {
   frontDeskAvailability: (params: { date: string; categories?: string[]; q?: string }) =>
     api<{ date: string; doctors: AvailabilityDoctor[]; specialtyCounts?: Record<string, number> }>(`/front-desk/availability?${new URLSearchParams({ date: params.date, ...(params.categories?.length ? { category: params.categories.join(",") } : {}), ...(params.q ? { q: params.q } : {}) }).toString()}`),
   frontDeskWalkIn: (body: { firstName: string; lastName: string; iin: string; email?: string; phone?: string; doctorId: string; slotId: string; visitPurpose: string }) => api<{ patient: { id: string; firstName: string; lastName: string }; slot: { id: string; status: ScheduleSlot['status'] }; reference: string }>('/front-desk/walk-ins', { method: 'POST', body: JSON.stringify(body) }),
-  adminMetrics: () => api<AdminMetrics>('/admin/metrics'),
+  adminMetrics: () => api<AdminMetrics>('/manager/metrics'),
   adminUsers: (query?: { role?: Role; status?: string; q?: string }) =>
-    api<{ users: AdminUserRecord[] }>(`/admin/users${query ? `?${new URLSearchParams({ ...(query.role ? { role: query.role } : {}), ...(query.status ? { status: query.status } : {}), ...(query.q ? { q: query.q } : {}) }).toString()}` : ''}`),
+    api<{ users: AdminUserRecord[] }>(`/manager/users${query ? `?${new URLSearchParams({ ...(query.role ? { role: query.role } : {}), ...(query.status ? { status: query.status } : {}), ...(query.q ? { q: query.q } : {}) }).toString()}` : ''}`),
   patchAdminUser: (id: string, data: Partial<AdminUserRecord> & { role?: Role; status?: 'active' | 'inactive' }) =>
-    api<{ user: AdminUserRecord }>(`/admin/users/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(data) }),
-  adminDoctors: () => api<{ doctors: AdminDoctorRecord[] }>('/admin/doctors'),
-  adminAppointments: () => api<{ appointments: Array<{ id: string; patient: string; doctor: string; specialty: string; date: string; status: string; purpose?: string | null }> }>('/admin/appointments'),
-  adminApproveDoctor: (id: string, note?: string) => api<{ ok: boolean; doctor: { id: string; name: string; specialty: string; status: string; note?: string } }>(`/admin/doctors/${encodeURIComponent(id)}/approve`, { method: 'POST', body: JSON.stringify({ note }) }),
-  adminRejectDoctor: (id: string, reason?: string) => api<{ ok: boolean; doctor: { id: string; name: string; specialty: string; status: string; reason?: string } }>(`/admin/doctors/${encodeURIComponent(id)}/reject`, { method: 'POST', body: JSON.stringify({ reason }) }),
+    api<{ user: AdminUserRecord }>(`/manager/users/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  adminDoctors: () => api<{ doctors: AdminDoctorRecord[] }>('/manager/doctors'),
+  adminAppointments: (query="") => api<{ appointments: Array<{ id: string; patient: string; doctor: string; specialty: string; date: string; status: string; purpose?: string | null }> }>('/manager/appointments'+(query?'?'+query:'')),
+  adminApproveDoctor: (id: string, version: number) => api<{ ok: boolean }>(`/manager/doctors/${encodeURIComponent(id)}/approve`, { method: 'POST', body: JSON.stringify({ version }) }),
+  adminRejectDoctor: (id: string, version: number, reason: string) => api<{ ok: boolean }>(`/manager/doctors/${encodeURIComponent(id)}/reject`, { method: 'POST', body: JSON.stringify({ version, reason }) }),
   forgot: (email: string) =>
     api<{ message: string }>('/auth/forgot-password', {
       method: 'POST',

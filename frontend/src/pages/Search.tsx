@@ -191,7 +191,7 @@ export default function Search() {
     const maximum = Number(maximumPrice);
     const hasMaximumPrice = maximumPrice.trim() !== "" && Number.isFinite(maximum) && maximum >= 0;
     const filtered = hasMaximumPrice
-      ? doctors.filter((doctor) => doctor.consultationFee <= maximum)
+      ? doctors.filter((doctor) => doctor.consultationFee !== null && doctor.consultationFee <= maximum)
       : doctors.slice();
 
     switch (sort) {
@@ -199,10 +199,10 @@ export default function Search() {
         filtered.sort((a, b) => `${a.user.lastName} ${a.user.firstName}`.localeCompare(`${b.user.lastName} ${b.user.firstName}`));
         break;
       case "price-low":
-        filtered.sort((a, b) => a.consultationFee - b.consultationFee);
+        filtered.sort((a, b) => (a.consultationFee??Infinity) - (b.consultationFee??Infinity));
         break;
       case "price-high":
-        filtered.sort((a, b) => b.consultationFee - a.consultationFee);
+        filtered.sort((a, b) => (b.consultationFee??-Infinity) - (a.consultationFee??-Infinity));
         break;
       case "availability":
         filtered.sort((a, b) => (a.scheduleSlots[0]?.startAt || "9999").localeCompare(b.scheduleSlots[0]?.startAt || "9999"));

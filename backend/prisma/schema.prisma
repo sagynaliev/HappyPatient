@@ -10,7 +10,7 @@ datasource db {
 enum Role {
   PATIENT
   DOCTOR
-  ADMIN
+  MANAGER @map("ADMIN")
   FRONT_DESK
 }
 
@@ -37,6 +37,7 @@ model User {
   pricingRuleAudits PricingRuleAudit[]
   historyAccessAudits HistoryAccessAudit[]
   referenceDataAudits ReferenceDataAudit[]
+  reviewedApplications DoctorApplication[] @relation("ApplicationReviewer")
   doctor      Doctor?
   resetTokens ResetToken[]
   bookedSlots ScheduleSlot[] @relation("BookedSlots")
@@ -57,7 +58,8 @@ model Doctor {
   clinicName      String?
   streetAddress   String?
   officeNumber    String?
-  consultationFee Int
+  consultationFee Int?
+  verificationStatus DoctorVerificationStatus @default(PENDING)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -67,6 +69,30 @@ model Doctor {
   scheduleSlots ScheduleSlot[]
   cancellations CancelledAppointment[]
   medicalEntries MedicalEntry[]
+  application DoctorApplication?
+}
+
+enum DoctorVerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model DoctorApplication {
+  id String @id @default(cuid())
+  doctorId String @unique
+  documentName String @db.VarChar(180)
+  documentType String @db.VarChar(40)
+  documentBytes Bytes
+  documentSize Int
+  documentHash String @db.VarChar(64)
+  submittedAt DateTime @default(now())
+  reviewedAt DateTime?
+  reviewerId String?
+  rejectionReason String? @db.VarChar(1000)
+  version Int @default(1)
+  doctor Doctor @relation(fields:[doctorId], references:[id], onDelete:Restrict)
+  reviewer User? @relation("ApplicationReviewer",fields:[reviewerId],references:[id],onDelete:SetNull)
 }
 
 model Category {
@@ -103,6 +129,10 @@ model ScheduleSlot {
   visitPurpose String?    @db.VarChar(300)
   /** "in-person:first", "online:follow-up", …: set when the visit is booked and used for its price. */
   consultationType String? @db.VarChar(40)
+  bookedAt DateTime?
+  consultationPriceKzt Int?
+  consultationRuleId String?
+  place Json?
   checkedInAt  DateTime?
   checkedInById String?
   createdAt    DateTime   @default(now())
@@ -138,6 +168,10 @@ model Notification {
   createdAt   DateTime @default(now())
   deliveredAt DateTime?
   readAt      DateTime?
+  deliveryPayload Json?
+  attempts Int @default(0)
+  nextAttemptAt DateTime?
+  lockedUntil DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   slot ScheduleSlot? @relation(fields: [slotId], references: [id], onDelete: SetNull)
@@ -145,6 +179,7 @@ model Notification {
   @@index([userId, createdAt])
   @@index([userId, readAt])
   @@index([slotId])
+  @@index([channel,status,nextAttemptAt])
 }
 
 model Receipt {
@@ -173,6 +208,7 @@ model CancelledAppointment {
   reason          String   @db.VarChar(300)
   cancelledById   String?
   cancelledByRole Role
+  place Json?
   createdAt       DateTime @default(now())
 
   slot        ScheduleSlot? @relation(fields: [slotId], references: [id], onDelete: SetNull)
@@ -197,6 +233,7 @@ model ExpiredAppointment {
   bookingVersion DateTime
   status String @default("expired")
   reason String @default("auto_release_no_checkin")
+  place Json?
   createdAt DateTime @default(now())
   @@unique([slotId, bookingVersion])
 }
@@ -348,6 +385,8 @@ model VisitTreatment {
  serviceCode String? @db.VarChar(80)
  serviceName String @db.VarChar(120)
  amountKzt Int
+ quantity Int @default(1)
+ unitPriceKzt Int?
  ruleId String?
  addedById String?
  createdAt DateTime @default(now())

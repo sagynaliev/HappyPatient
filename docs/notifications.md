@@ -1,51 +1,29 @@
-# Happy Patient notifications and registration receipts
+# Notifications and receipts
 
-The React/Vite frontend and Express/TypeScript backend continue to use the existing Prisma records, Resend client, sender, and notification recipients. No schema migration or new environment variable is required.
+Appointment booking confirmation reserves a time; arrival confirmation means the patient has checked in. They have different subjects, text and status labels. A registration receipt is issued only after successful check-in and is not a payment receipt.
 
-## Configuration and local testing
+## Configuration
 
-1. Install dependencies with `npm install` and follow the existing README database setup.
-2. Keep the existing `DATABASE_URL`, `JWT_SECRET`, `RESEND_API_KEY`, and optional `FRONTEND_URL` configuration. With no Resend key, notifications are recorded in-app without sending email. The existing sender remains `onboarding@resend.dev`; Resend's development-domain recipient restrictions still apply. Use an approved test recipient for manual delivery checks.
-3. Run `npm run dev`. Book a future appointment as a patient; verify **Appointment Confirmed | Happy Patient**.
-4. Cancel a separate booked appointment as the patient; verify **Appointment Cancelled | Happy Patient**. Book another visit and use the doctor's explicit release/cancellation flow; verify **Appointment Cancelled by Doctor | Happy Patient**, including the original visit details and cancellation reason.
-5. Within the existing check-in window (30 minutes before the appointment until its end), check in as the patient or front-desk staff. Verify **Visit Check-in Confirmed | Happy Patient** and open the attached registration PDF. Compare receipt ID, booking ID, patient, doctor, appointment time and check-in timestamp with the receipt view and database. An immediate front-desk walk-in uses the same attachment flow.
-6. Open the existing receipt dialog from the patient/front-desk workflow and use **Download PDF** or **Print receipt**. The browser download remains a thermal-format registration document; the email attachment uses an A4 branded document. Both omit payment totals and visit purpose. Receipt retrieval retains the existing authenticated ownership/staff checks; no public receipt URLs are added.
-7. Repeating check-in must return 409 and create neither another receipt nor another email. A failed check-in must create neither. Check booking/cancellation conflicts similarly.
+Set `RESEND_API_KEY`, `RESEND_FROM_EMAIL` and `FRONTEND_URL` on the API. With no provider key, messages are recorded in-app. Use a sender authorized by the provider for the intended recipients. The development sender has recipient restrictions; tests use a mocked provider.
 
-For previews without a database or email delivery:
+The API runs release, reminder and delivery workers every configured interval. On a sleeping free host, configure an external scheduler to call `POST /api/internal/jobs` with `Authorization: Bearer <JOBS_SECRET>`. Use a random secret of at least 24 characters, never a frontend variable. An unauthenticated call is refused. No end-user screen exposes these operations.
 
-```sh
-npm run build
-npm run preview:notifications --workspace backend
-```
+## Delivery and recovery
 
-The command prints a temporary directory containing four HTML emails, matching plain-text versions and a PDF, all with explicitly synthetic data. Open the HTML at desktop and narrow/mobile widths, and open or print the PDF. To verify actual email-client rendering, send the manual test events to controlled Gmail/Outlook inboxes and inspect both desktop and mobile. Automated checks validate table layout, inline styles, Outlook conditional markup, escaping and responsive width settings; they do not emulate Gmail or Outlook rendering engines.
+A persisted notification contains its retry payload, attempt count, next attempt time and a two-minute worker lease. A worker conditionally claims it before contacting the provider. Transient failures retain a generic failure message and retry with backoff, up to eight automatic attempts. Retries reuse the same provider idempotency key. Notification API responses exclude payloads and provider details.
 
-## Implementation
+`DELIVERED` means the provider accepted the request. It does not prove that the destination inbox received it. The receipt screen says this explicitly. A patient or permitted Front Desk/Manager can retry a failed/not-sent receipt email; the existing receipt and check-in remain intact. A delivered receipt is not automatically sent again.
 
-- `backend/src/email/layout.ts`: shared table-based HTML layout with inline brand styles, safe dynamic content, plain-text fallback and an optional HTTP(S) action.
-- `backend/src/email/appointment.ts`: patient booking, patient cancellation, doctor cancellation and check-in content, with Asia/Almaty dates and times.
-- `backend/src/appointmentNotifications.ts`: existing notification service, Resend attachment delivery, persistent event claims and failure records. Existing system notifications also use the shared layout. Registration and password recovery share it too.
-- `backend/src/registrationReceipt.ts`: server-side jsPDF registration document generated from the receipt record and the exact check-in timestamp persisted by the successful transaction. Contains no IIN, visit purpose, payment data or clinical details.
-- `backend/src/assets/` and `frontend/public/fonts/`: locally bundled SIL Open Font License Noto Sans for Kazakh/Cyrillic text. The backend build copies its assets into `dist/assets`; receipt creation makes no external font request. The browser loads the font from this application's static assets.
-- Existing frontend receipt rendering/download/printing is retained, with registration-only content and real IDs. No prices, taxes, fake phone number or sample-document disclaimer remain on registration receipts.
+Reminder identity includes the booking version and window. The 24-hour and 2-hour reminders are separate messages. A short-notice booking gets the applicable last window, without replaying the missed larger window. Before sending, delivery checks that the slot is still booked for the same patient/version and has not started. Cancellation, arrival and rescheduling make an old reminder obsolete.
 
-## Deduplication and failures
+Reminder claim and delivery payload are saved in the same database transaction. Missed-visit release also records a recoverable delivery payload with its history item. A restart can resume queued work. Ordinary appointment notifications are created after the business transaction; once persisted they use the same retry worker. Delivery errors never undo a booking or arrival.
 
-Booking/cancellation keys use the persisted slot update timestamp to distinguish new bookings of a previously cancelled slot. Check-in keys use the unique persisted receipt ID. Recipient-specific keys preserve patient and doctor notification behavior. A unique `Notification.eventKey` record is inserted **before** contacting Resend; concurrent/replayed events cannot send twice. The same key is supplied as Resend's idempotency key. `Receipt.slotId` remains unique; front-desk walk-in receipt creation now runs inside the check-in transaction too.
+## Receipt access
 
-Email notifications progress from `PENDING` to the existing `DELIVERED` or `FAILED` status. As before, `DELIVERED` means Resend accepted the request, not confirmed mailbox delivery. A provider/PDF failure records a generic error without patient content and cannot undo booking, cancellation or check-in. Notification errors do not log patient identifiers, clinical content, provider error bodies or credentials.
+A receipt is unique per checked-in slot. Patient access is limited to its owner; Front Desk/Manager have operational receipt access. Downloads and prints use the saved visit identifiers and check-in time. The backend emails an A4 PDF; the browser also supports a thermal-format registration receipt. Neither is a fiscal/payment document.
 
-This retains the application's asynchronous best-effort delivery architecture: there is no new retry worker or durable outbox. Failed notifications are retained for operational review rather than automatically resent; a process crash can leave a `PENDING` claim. Review the provider delivery record before any manual recovery to avoid duplicate sends, especially after the provider's idempotency retention window. Receipts remain available through the authenticated app when delivery fails. No claim of guaranteed email delivery is made.
+Check-in is valid from 30 minutes before the visit until strictly before start + 10 minutes. Repeated check-in returns a conflict and does not create another receipt.
 
 ## Verification
 
-```sh
-npm test
-npm run typecheck
-npm run build
-```
-
-All automated email tests mock Resend and do not send real messages. Backend tests cover actual routes, event concurrency, conflict rejection, failure isolation, PDF parsing/text/Unicode, real persisted IDs and check-in times, HTML escaping and timezone rollover. Frontend tests cover the existing receipt actions and registration-only content. There is no lint script configured in this repository.
-
-Dependencies: backend runtime `jspdf` 4.2.1 (the same library/version already used by the frontend); backend test-only `pdfjs-dist` for independently parsing generated PDFs. PDF test execution requires Node >=22.13 (or >=24), consistent with the Node 22 Docker image when current.
+`appointmentNotifications.test.ts` checks branded subjects, valid PDF attachment, recipient keys and failures. `emailDelivery.test.ts` checks concurrent claims, stable retry keys, failed delivery recovery and obsolete reminders. Database acceptance checks concurrent reminder workers, no-show release, receipt ownership and clinical record access. No real email is sent by acceptance tests.

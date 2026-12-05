@@ -37,7 +37,11 @@ export async function comparePassword(password: string, hash: string) {
   return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
 }
 export const signToken = (user: AuthUser) => jwt.sign(user, config.JWT_SECRET, { expiresIn: config.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'] });
-export const verifyToken = (token: string) => jwt.verify(token, config.JWT_SECRET) as AuthUser;
+export const verifyToken = (token: string): AuthUser => {
+  const user = jwt.verify(token, config.JWT_SECRET) as Omit<AuthUser, 'role'> & { role: string };
+  // Existing staff sessions survive the product-role rename; the stored enum is mapped in Prisma.
+  return { ...user, role: user.role === 'ADMIN' ? Role.MANAGER : user.role as Role };
+};
 export const randomToken = () => crypto.randomBytes(32).toString('hex');
 export const randomVerificationCode = () => crypto.randomInt(100000, 1000000).toString();
 export const hashToken = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
