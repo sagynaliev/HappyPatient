@@ -192,6 +192,17 @@
   }
 }
 
+/* Keep the optional patient assistant in document flow here so it never covers visit controls. */
+.hp-shell:has(.patient-appointments-page) > .hp-assistant {
+  position: static;
+  grid-column: 1 / -1;
+  justify-self: end;
+  margin: 0 32px 16px;
+}
+.hp-shell:has(.patient-appointments-page) .hp-assistant:has(.hp-assistant-panel) .hp-assistant-launcher {
+  display: none;
+}
+
 .hp-assistant-input {
   display: flex;
   align-items: flex-end;
@@ -237,6 +248,7 @@
 
 @media (max-width: 1100px) {
   .hp-assistant { right: 16px; bottom: 16px; }
+  .hp-shell:has(.patient-appointments-page) > .hp-assistant { margin-right: 16px; }
 }
 
 @media (max-width: 640px) {
