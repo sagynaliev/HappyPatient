@@ -164,7 +164,8 @@ export default function DoctorProfilePage() {
                   </div>
                 </div>
               </div>
-              {doctor.consultationFee > 0 && <p className="dp-price">{new Intl.NumberFormat("en-US").format(doctor.consultationFee)} KZT / consultation</p>}
+              {doctor.consultationFee !== null && <p className="dp-price">{new Intl.NumberFormat("en-US").format(doctor.consultationFee)} KZT / consultation</p>}
+              {doctor.consultationFee===null&&<p className="dp-price">Price unavailable</p>}
               <p className="dp-clinic"><DoctorLocation {...doctor} emptyText="Clinic location not listed" /></p>
             </article>
 
@@ -233,7 +234,7 @@ export default function DoctorProfilePage() {
               )}
               {user && user.role !== "PATIENT" && <p id="dp-patient-account-note" className="dp-widget-footnote">Appointments can only be booked from a patient account.</p>}
               <p className="dp-widget-footnote">
-                {doctor.consultationFee > 0 ? `${new Intl.NumberFormat("en-US").format(doctor.consultationFee)} KZT · ` : ""}
+                {doctor.consultationFee !== null ? `${new Intl.NumberFormat("en-US").format(doctor.consultationFee)} KZT · ` : ""}
                 Confirm your details in the next steps. No appointment is booked yet.
               </p>
             </section>

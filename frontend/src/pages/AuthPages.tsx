@@ -250,7 +250,8 @@ export function Register() {
       {success ? (
         <div className="success-state" role="status"><div className="success-icon">✓</div><h3>Account created successfully</h3><p>{confirmationMessage}</p><p>{(location.state as { returnState?: unknown } | null)?.returnState ? "Taking you back to your appointment…" : "Taking you to your dashboard…"}</p></div>
       ) : (
-        <form onSubmit={submit} noValidate>
+        <><p className="auth-switch">Healthcare professional? <Link to="/register/doctor">Register as a doctor</Link></p>
+      <form onSubmit={submit} noValidate>
           {error && <div className="alert error" role="alert"><strong>Registration could not be completed</strong><span>{error}</span></div>}
           <div className="two-col"><Field label="First name" name="firstName" autoComplete="given-name" error={fields.firstName} /><Field label="Last name" name="lastName" autoComplete="family-name" error={fields.lastName} /></div>
           <Field label="IIN" name="iin" inputMode="numeric" maxLength={12} onInput={(value) => value.replace(/\D/g, "").slice(0, 12)} error={fields.iin} />
@@ -272,7 +273,7 @@ export function Register() {
           </label>
           {consentError && <p id="registration-consent-error" className="field-error" role="alert">{consentError}</p>}
           <button className="button full" disabled={busy}>{busy ? "Creating your account…" : "Create account"}</button>
-        </form>
+        </form></>
       )}
       <p className="auth-footer">Already have an account? <Link to="/login" state={location.state}>Sign in</Link></p>
     </AuthLayout>

@@ -1,6 +1,6 @@
 import {beforeEach,describe,expect,it,vi} from 'vitest';
 const db=vi.hoisted(()=>({
-  scheduleSlot:{groupBy:vi.fn()},
+  scheduleSlot:{groupBy:vi.fn(),count:vi.fn()},
   cancelledAppointment:{count:vi.fn()},
   expiredAppointment:{count:vi.fn()},
   integrityRun:{create:vi.fn(),update:vi.fn(),findFirst:vi.fn()},
@@ -10,9 +10,9 @@ const db=vi.hoisted(()=>({
 vi.mock('./prisma',()=>({prisma:db}));
 import {collectIntegrityChecks,getAdminStatistics,runAndStoreIntegrity} from './adminOperations';
 
-describe('administrator statistics aggregation',()=>{
+describe('manager statistics aggregation',()=>{
   beforeEach(()=>{
-    vi.resetAllMocks();
+    vi.resetAllMocks();db.scheduleSlot.count.mockResolvedValue(1);
     db.scheduleSlot.groupBy.mockResolvedValue([{status:'BOOKED',_count:1},{status:'OCCUPIED',_count:1},{status:'FREE',_count:1}]);
     db.$queryRawUnsafe.mockImplementation((sql:string)=>{
       if(sql.includes('first_visits'))return Promise.resolve([{newPatients:1,returningPatients:1}]);
@@ -41,13 +41,13 @@ describe('administrator statistics aggregation',()=>{
     db.cancelledAppointment.count.mockResolvedValue(5);db.expiredAppointment.count.mockResolvedValue(1);
     db.$queryRawUnsafe.mockImplementation((sql:string)=>sql.includes('AS "doctorId"')?Promise.resolve([{doctorId:'doc',doctorName:'Doctor',specialty:'Care',bookedCount:1,completedCount:1,bookedMinutes:60,availableMinutes:120,utilization:0.5,averageAppointmentsPerWorkingDay:1,cancelled:5,expired:1,office:'Clinic'}]):Promise.resolve([]));
     const result=await getAdminStatistics(new Date('2026-01-01Z'),new Date('2026-01-02Z'));
-    expect(result.noShowRate).toBeCloseTo(1/3);
+    expect(result.noShowRate).toBeCloseTo(1/2);
   });
-  it('returns zero utilization and no-show rate with no appointments',async()=>{
-    db.scheduleSlot.groupBy.mockResolvedValue([]);db.$queryRawUnsafe.mockResolvedValue([]);
+  it('returns undefined rates when there is no eligible denominator',async()=>{
+    db.scheduleSlot.count.mockResolvedValue(0);db.scheduleSlot.groupBy.mockResolvedValue([]);db.$queryRawUnsafe.mockResolvedValue([]);
     db.cancelledAppointment.count.mockResolvedValue(0);db.expiredAppointment.count.mockResolvedValue(0);
     const result=await getAdminStatistics(new Date('2026-01-01Z'),new Date('2026-01-02Z'));
-    expect(result.utilization).toBe(0);expect(result.noShowRate).toBe(0);expect(result.totalVisits).toBe(0);
+    expect(result.utilization).toBeNull();expect(result.noShowRate).toBeNull();expect(result.totalVisits).toBe(0);
   });
 });
 

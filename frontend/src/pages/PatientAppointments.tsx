@@ -42,7 +42,8 @@ export function canCheckIn(appointment: PatientAppointment, now = Date.now()): b
     && Date.parse(appointment.endAt) > now;
 }
 
-function formatFee(value: number): string {
+function formatFee(value: number|null): string {
+  if(value===null)return "Price unavailable";
   return `${new Intl.NumberFormat("en-US").format(value)} KZT`;
 }
 
@@ -131,7 +132,7 @@ function AppointmentCard({
               <dd>{appointment.doctor.office}</dd>
             </div>
           )}
-          {!expanded && <div><dt><AppointmentIcon kind="fee" /> <span className="sr-only">Visit price</span></dt><dd>{formatFee(appointment.priceKzt ?? appointment.doctor.consultationFee)}</dd></div>}
+          {!expanded && <div><dt><AppointmentIcon kind="fee" /> <span className="sr-only">Visit price</span></dt><dd>{formatFee(appointment.priceKzt===undefined?appointment.doctor.consultationFee:appointment.priceKzt)}</dd></div>}
         </dl>
 
         <div className="patient-appointment-actions">

@@ -1,118 +1,68 @@
-# Happy Patient
+# HappyPatient
 
-Happy Patient is a clinic management web platform built for the SOE 202 course (SDU). Patients find doctors and book 30-minute slots online, doctors manage their schedule and medical records, front-desk staff check patients in, and administrators manage pricing, statistics and reference data.
+HappyPatient is a doctor–patient platform for the SOE 202 course. The agreed backlog contains 30 core user stories in six sprints, with AI Assistant kept as an optional extra. The product interface is English.
 
-It is a TypeScript monorepo:
+## Workspaces
 
-- `backend/`: Express 5 API, Prisma 6 with PostgreSQL, JWT authentication, bcrypt password hashing, role-based access control, zod validation, Resend email and jsPDF receipts.
-- `frontend/`: React 19 + TypeScript + Vite single-page app with React Router, role-specific dashboards and plain CSS.
-
-## Features
-
-| Role | What they can do |
+| Role | Main workflows |
 | --- | --- |
-| Patient | Register, log in, recover a password, search doctors by name, category and location, view schedules, book and cancel appointments, check in at the front desk, view own medical history, see visit and parking cost, receive notifications and upcoming-visit reminders |
-| Doctor | Log in, publish a daily schedule in 30-minute slots, see slot statuses (free / booked / occupied) and booking details, add categorized medical notes (tests, anamnesis, conclusions), view a patient's history in chronological order |
-| Front desk | Look up patients, register walk-ins by ID/IIN, check patients in, issue receipts; walk-in slots are marked occupied within 30 minutes of the visit and booked otherwise |
-| Administrator | Manage pricing rules (versioned, effective-dated), view workload and visit statistics, run data-integrity checks, manage reference data (categories, city → floor → office) |
-| System | Releases unconfirmed slots, sends reminders, restricts medical history to the assigned doctor and the patient, sends branded email notifications |
+| Patient | Register, sign in and recover an account; find approved doctors; book, reschedule or cancel; confirm arrival; view receipts, costs and personal medical history |
+| Doctor | Register with a qualification document; follow the application decision; choose a practice address; manage availability; see patients and add categorized notes and priced treatments |
+| Front Desk | Find a patient by IIN, register a walk-in, confirm arrival and print a registration receipt |
+| Manager | Review doctor applications, manage global consultation/treatment pricing and supported locations, find people and appointments, and review business statistics |
 
-Medical entries are append-only and visible only to the assigned doctor and the corresponding patient. Administrators cannot read confidential medical records.
+Manager is a platform-wide business role across clinics. It has no clinical-record access, technical monitoring panel, role editor or demo-clock control. Parking is excluded. Existing staff accounts remain usable through the database role mapping.
 
 ## Local development
 
-1. Copy `.env.example` to the repository-root `.env` and replace `JWT_SECRET` with a long random value. Keep local configuration in this single file. Do not duplicate its variables in `backend/.env`, because Prisma Studio rejects conflicting environment files.
-2. Start PostgreSQL:
+The repository uses npm workspaces: React 19/Vite in `frontend`, Express 5/Prisma 6/PostgreSQL in `backend`.
 
-   ```bash
-   docker compose up -d postgres
-   ```
+1. Copy `.env.example` to the repository-root `.env`; supply a local database URL and a strong `JWT_SECRET`. Keep the configuration in one file.
+2. Start PostgreSQL with `docker compose up -d postgres`.
+3. Run `npm install`, `npm run db:generate`, then `npm exec --workspace backend -- prisma migrate deploy`.
+4. Optionally run `npm run seed` **only on an empty demo database**. It creates synthetic doctors and staff; it refuses databases containing visits, medical records or doctor applications. It is not a migration or a recovery command.
+5. Run `npm run dev`. The API defaults to port 4000 and the frontend to port 5173.
 
-3. Install dependencies and prepare Prisma:
+The existing demonstration seed uses `Demo@12345` for its synthetic accounts. Never use the seed or demo credentials for real patient data. Normal registration uses asynchronous scrypt hashing; existing bcrypt hashes continue to authenticate and are upgraded.
 
-   ```bash
-   npm install
-   npm run db:generate
-   npm run db:migrate
-   npm run seed
-   ```
+## Doctor onboarding
 
-4. Start both apps:
+`/register/doctor` has Account, Professional details and Review steps. A PDF, JPG or PNG up to 5 MB is stored privately in PostgreSQL. Patients cannot access these documents. A Manager reviews the current version and approves it, or requests an update with a reason. A rejected doctor can replace the document and resubmit. Pending/rejected doctors can access their application and personal profile, but cannot publish availability or appear as available in patient search.
 
-   ```bash
-   npm run dev
-   ```
+After approval, `/doctor/practice` offers an existing clinic/office or a custom practice address. A custom practice must be inside a Manager-supported city; the clinic name is optional. Historical visits retain their recorded address when the current practice changes.
 
-   The API runs on `http://localhost:4000` and the web app on `http://localhost:5173`.
+## Scheduling and records
 
-The deterministic seed (`npm run seed`, also `npm run db:seed`) creates exactly 15 categories, 300 doctors and one admin account with the alpha-test password `Demo@12345`. It keeps existing patient accounts and prints verification counts plus five sample doctors. Change the demo password before any real deployment.
+Availability uses 30-minute slots in Asia/Almaty. Only unused free future availability can be deleted; booked and historical visits remain intact. Booking uses a conditional database write, and rescheduling claims the new slot and releases the old one in one transaction.
 
-## Scheduling and booking
+Check-in opens 30 minutes before the start and closes exactly 10 minutes after the start. The no-show worker uses the same cutoff. Front Desk can reuse an eligible released time that is still running. A walk-in is occupied when it is running or starts in **less than** 30 minutes; at exactly 30 minutes it remains booked.
 
-- Doctors set their office and publish daily availability. Ranges are generated as non-overlapping 30-minute slots. Times are shown in Asia/Almaty.
-- Signed-in patients can book future free slots with a visit purpose. Patient schedule responses show slot status only, never another patient's details.
-- Doctor search offers debounced suggestions for names, specialties and offices, and filters by specialty, location, availability and time of day. Choosing a listed appointment opens that exact slot in the booking flow.
-- A booked slot that is not checked in within 10 minutes of its start is released back to free by a background job.
-- Check-in moves a slot from booked to occupied and issues a registration receipt.
+Only the treating doctor writes notes, until 24 hours after visit end. Patients view their own history. Individual record, list and export access are scoped to the permitted patient. Database guards preserve creation timestamps and sequence and prevent clinical deletion/backdating. Visits sort by visit time; notes retain stable creation order.
 
-## Pricing
+## Prices and notifications
 
-Administrators configure effective-dated visit and parking pricing rules in the operations area. The doctor's consultation fee is used as the fallback price. Patients see the calculated visit and parking cost for each appointment. Amounts are integer KZT.
+The Manager manages effective-dated consultation and treatment prices globally. Zero KZT is a valid free price; missing prices are shown as unavailable. A booking stores its consultation charge, booking timestamp and place. Treatments store quantity, unit price and line total. Later catalog changes do not rewrite fixed charges.
 
-## Admin operations
+Notifications use persisted delivery payloads, retry times and worker leases. Retry attempts reuse the provider idempotency key. Reminders are distinct 24-hour and 2-hour windows; obsolete reminders are cancelled. Receipt emails can be retried from the saved receipt without repeating check-in. `DELIVERED` in storage means accepted by the provider, not proven inbox delivery. See [notification behavior](docs/notifications.md).
 
-The admin area includes pricing rules, statistics, data quality and integrity checks, and reference data. The office hierarchy is city → floor → office. See the [Sprint 5–6 implementation report](docs/sprint56-status.md) for rule definitions, migrations, verification and known product-data limits, and the [Sprint 4 notes](docs/sprint4.md).
+## Background jobs and deployment
 
-## Notifications and receipts
+The API periodically releases no-shows, queues reminders and retries email. A sleeping free Render service cannot run its process timers. Configure an external scheduler to call authenticated `POST /api/internal/jobs` with the server-side `JOBS_SECRET`; no paid instance or platform UI timer is required. Without a scheduler, work resumes when the service wakes, so timely reminders during sleep are not guaranteed.
 
-Appointment emails share Happy Patient branding and include plain-text fallbacks. Password recovery, registration confirmation and appointment emails are sent through Resend when `RESEND_API_KEY` is configured. Without it, the app uses a local development confirmation instead. Successful check-in attaches a registration PDF with the real appointment details. Authenticated receipt download and printing remain available. Upcoming-visit reminders are shown in the app only. SMS delivery is not implemented.
-
-See [notification configuration, local previews, verification and failure handling](docs/notifications.md).
-
-## Background jobs
-
-Three schedulers run inside the API server. Defaults are shown below.
-
-| Variable | Purpose | Default |
-| --- | --- | --- |
-| `SLOT_RELEASE_INTERVAL_MS` | How often unconfirmed slots are released | see `.env.example` |
-| `REMINDER_INTERVAL_MS` | How often reminders are checked | 60 seconds |
-| `REMINDER_LEAD_HOURS` | How long before a visit the reminder appears | 24 and 2 hours |
-| `INTEGRITY_INTERVAL_MS` | How often persisted integrity checks run | one day |
-
-## Docker
-
-`docker compose up --build` runs PostgreSQL, the API and the built frontend. The backend applies pending Prisma migrations before it starts. To seed demo accounts in the local Compose database, install the host dependencies, set `DATABASE_URL` to the local PostgreSQL URL and run:
-
-```bash
-npm run seed
-```
+The [release and acceptance report](docs/2026-12-05-completion.md) describes the two additive migrations, backup/rollback considerations, verified story groups and the remaining deployment checks. Do not run the seed during deployment.
 
 ## Verification
 
-```bash
+```sh
 npm run typecheck
 npm run build
 npm test
 ```
 
-Some backend suites run against a real PostgreSQL database, so start the database first.
+Run database acceptance against an explicitly disposable migrated database:
 
-## Database tools
+```sh
+DATABASE_URL="$QA_DATABASE_URL" SPRINT4_DATABASE_URL="$QA_DATABASE_URL" RESEND_API_KEY= GROQ_API_KEY= npm test
+```
 
-To inspect local tables, run `npm run db:studio` from the repository root and open the localhost URL Prisma prints. Backend workspace commands also load the root `.env`, and externally supplied environment variables take precedence.
-
-## Security
-
-No real credentials or secrets are committed. Use `.env.example` as the configuration template.
-
-## Running under load
-
-- **Sign-in protection.** Ten wrong passwords for one account from one address lock sign-in for 15 minutes, and one address can make at most 100 sign-in, registration or recovery requests in 15 minutes. Counters are kept in the API's memory, which fits a single API instance. `RATE_LIMIT=off` turns the limits off for load tests.
-- **Passwords** are hashed with scrypt on Node's thread pool, so a burst of sign-ins does not stall other requests. Accounts created earlier (bcrypt) still sign in and are upgraded at their next sign-in.
-- **Database connections.** Prisma opens `CPU cores × 2 + 1` connections by default. On a small host with a small database plan, cap it in the connection string, for example `?connection_limit=5`.
-- **One API instance.** The demo clock, the sign-in counters and the background jobs (auto-release, reminders, integrity check) live in the API process. Run a single instance; several instances would each keep their own.
-
-## Demo time (for class demonstrations)
-
-Admins can move the platform clock in **Admin → Demo time** to show time-based rules without waiting: the 10-minute auto-release, 24 h / 2 h reminders, the 30-minute check-in window and medical notes after a visit starts. Every user sees the same shifted time and an orange "Demo time" badge; moving the clock immediately releases overdue bookings and sends due reminders. The shift is kept in server memory, so a server restart returns to real time. Sign-in sessions last one day in app time, so shifting more than a day ahead signs people out. Set `TIME_CONTROL=off` to disable the feature.
+Without `SPRINT4_DATABASE_URL`, real-database acceptance tests deliberately skip. Never point it at the application database. The current completion run passed **268 backend and 108 frontend tests**, including 20 real PostgreSQL acceptance tests, with no skips. Desktop and 390 px mobile onboarding/Manager flows were also exercised in a headless browser. Email providers were mocked; no real patient emails were sent.

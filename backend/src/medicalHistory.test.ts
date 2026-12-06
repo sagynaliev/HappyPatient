@@ -32,7 +32,7 @@ describe('medical history authorization and validation', () => {
   it('derives patient identity from session even when another ID is supplied', async () => { const result = await request(app).get('/medical-history?patientId=someone-else').set('Authorization', token(Role.PATIENT)); expect(result.status).toBe(200); expect(result.headers['cache-control']).toBe('no-store'); expect(db.$queryRaw).toHaveBeenCalled(); expect(db.$queryRaw.mock.calls[0][0].sql).toContain('e."patientId"'); expect(db.$queryRaw.mock.calls[0][0].values).toContain('session-user'); });
   it('doctor cannot read unrelated history', async () => { db.scheduleSlot.findFirst.mockResolvedValue(null); expect((await request(app).get('/medical-history?patientId=other').set('Authorization', token(Role.DOCTOR))).status).toBe(404); expect(db.medicalEntry.findMany).not.toHaveBeenCalled(); });
   it('does not treat a cancelled-only doctor visit as an assignment', async () => { db.scheduleSlot.findFirst.mockResolvedValue(null); const result=await request(app).get('/medical-history?patientId=patient').set('Authorization',token(Role.DOCTOR));expect(result.status).toBe(404);expect(db.scheduleSlot.findFirst).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({OR:[{status:'OCCUPIED'},{status:'BOOKED',startAt:{gt:expect.any(Date)}}]})})); });
-  it.each([Role.ADMIN, Role.FRONT_DESK])('rejects %s reads', async role => { expect((await request(app).get('/medical-history').set('Authorization', token(role))).status).toBe(404); });
+  it.each([Role.MANAGER, Role.FRONT_DESK])('rejects %s reads', async role => { expect((await request(app).get('/medical-history').set('Authorization', token(role))).status).toBe(404); });
   it('rejects and audits anonymous reads', async () => { expect((await request(app).get('/medical-history')).status).toBe(401); expect(db.historyAccessAudit.create).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({actorId:null,actorRole:null,endpoint:'list',outcome:'denied'})})); });
   it('paginates, counts categories and lists specialties', async () => {
     db.$queryRaw
@@ -64,7 +64,7 @@ describe('medical history authorization and validation', () => {
     db.medicalEntry.findUnique.mockResolvedValue({id:'entry',patientId:'patient',doctorId:'doctor',category:'test',title:'Private title',body:'Private body',createdAt:new Date(),updatedAt:new Date(),doctor:{user:{firstName:'A',lastName:'B'}}});
     const allowed=await request(app).get('/medical-history/entry').set('Authorization',token(Role.DOCTOR));
     expect(allowed.status).toBe(200);
-    const denied=await request(app).get('/medical-history/entry').set('Authorization',token(Role.ADMIN));
+    const denied=await request(app).get('/medical-history/entry').set('Authorization',token(Role.MANAGER));
     expect(denied.status).toBe(404);expect(denied.body).toEqual({error:'History unavailable.'});
     expect(db.historyAccessAudit.create).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({endpoint:'get',targetPatientId:'patient',outcome:'denied'})}));
   });
@@ -95,7 +95,7 @@ describe('editing medical notes', () => {
     expect(result.status).toBe(404); expect(db.medicalEntry.update).not.toHaveBeenCalled();
     expect(db.historyAccessAudit.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ endpoint: 'update', outcome: 'denied' }) }));
   });
-  it.each([Role.PATIENT, Role.ADMIN, Role.FRONT_DESK])('refuses edits from %s', async role => {
+  it.each([Role.PATIENT, Role.MANAGER, Role.FRONT_DESK])('refuses edits from %s', async role => {
     expect((await request(app).patch('/medical-history/note').set('Authorization', token(role)).send(edit)).status).toBe(404);
     expect(db.medicalEntry.update).not.toHaveBeenCalled();
   });

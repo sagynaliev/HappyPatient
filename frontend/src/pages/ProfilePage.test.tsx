@@ -47,51 +47,9 @@ describe("patient profile", () => {
     expect((await screen.findByRole("status")).textContent).toContain("Profile updated.");
   });
 
-  it("loads real doctor details and persists structured clinic location", async () => {
-    session.role = "DOCTOR";
-    vi.spyOn(authApi, "doctorProfile").mockResolvedValue({
-      doctor: { id: "doctor-1", office: null, city: "Almaty", clinicName: "Central Clinic", streetAddress: "18 Abay Avenue", officeNumber: "Office 101", consultationFee: 12000, category: { name: "Cardiology" } },
-    });
-    vi.spyOn(authApi, "doctorOffices").mockResolvedValue({ offices: [] });
-    vi.spyOn(authApi, "updateLocation").mockResolvedValue({
-      doctor: { id: "doctor-1", office: null, city: "Almaty", clinicName: "West Clinic", streetAddress: "1 Dostyk Avenue", officeNumber: "Room 4", consultationFee: 12000, category: { name: "Cardiology" } },
-    });
-    render(<MemoryRouter><ProfilePage /></MemoryRouter>);
-    expect(await screen.findByDisplayValue("Central Clinic")).toBeTruthy();
-    expect(screen.getByDisplayValue("Cardiology")).toBeTruthy();
-    expect(screen.getByDisplayValue("12,000 KZT")).toBeTruthy();
-    expect(screen.queryByDisplayValue("Dentist")).toBeNull();
-
-    fireEvent.change(screen.getByLabelText("Clinic name"), { target: { value: "West Clinic" } });
-    fireEvent.change(screen.getByLabelText("Street address"), { target: { value: "1 Dostyk Avenue" } });
-    fireEvent.change(screen.getByLabelText("Cabinet / office number"), { target: { value: "Room 4" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save clinic location" }));
-    await waitFor(() => expect(authApi.updateLocation).toHaveBeenCalledWith({
-      city: "Almaty",
-      clinicName: "West Clinic",
-      streetAddress: "1 Dostyk Avenue",
-      officeNumber: "Room 4",
-    }));
-    expect(await screen.findByDisplayValue("West Clinic")).toBeTruthy();
-  });
-
-  it("lets a doctor choose an office from the clinic list", async () => {
-    session.role = "DOCTOR";
-    vi.spyOn(authApi, "doctorProfile").mockResolvedValue({
-      doctor: { id: "doctor-1", office: null, locationId: null, city: "Almaty", clinicName: "Central Clinic", streetAddress: null, officeNumber: "Office 101", consultationFee: 12000, category: { name: "Cardiology" } },
-    });
-    vi.spyOn(authApi, "doctorOffices").mockResolvedValue({ offices: [{ id: "office-2", name: "Room 204", floor: "Floor 2", clinic: "Astana Clinic", city: "Astana" }] });
-    vi.spyOn(authApi, "updateLocation").mockResolvedValue({
-      doctor: { id: "doctor-1", office: "Room 204", locationId: "office-2", city: "Astana", clinicName: "Central Clinic", streetAddress: null, officeNumber: "Room 204", consultationFee: 12000, category: { name: "Cardiology" } },
-    });
-    render(<MemoryRouter><ProfilePage /></MemoryRouter>);
-    const select = await screen.findByLabelText("Office");
-    expect(screen.queryByLabelText("Cabinet / office number")).toBeNull();
-    fireEvent.change(select, { target: { value: "office-2" } });
-    expect(screen.getByLabelText("City")).toHaveValue("Astana");
-    expect(screen.getByLabelText("Clinic name")).toHaveValue("Astana Clinic");
-    fireEvent.click(screen.getByRole("button", { name: "Save clinic location" }));
-    await waitFor(() => expect(authApi.updateLocation).toHaveBeenCalledWith(expect.objectContaining({ locationId: "office-2" })));
-    expect(await screen.findByText("Clinic location updated.")).toBeTruthy();
+  it("shows professional details and a dedicated address-management link",async()=>{
+    session.role="DOCTOR";vi.spyOn(authApi,"doctorProfile").mockResolvedValue({doctor:{id:"d1",office:"101",city:"Almaty",clinicName:"Central Clinic",streetAddress:"10 Abay",officeNumber:"101",consultationFee:12000,category:{name:"Cardiology"}}});
+    render(<MemoryRouter><ProfilePage/></MemoryRouter>);
+    expect(await screen.findByDisplayValue("Cardiology")).toBeTruthy();expect(screen.getByRole("link",{name:"Manage practice address"})).toHaveAttribute("href","/doctor/practice");expect(screen.queryByLabelText("City")).toBeNull();
   });
 });

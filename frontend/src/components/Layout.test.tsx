@@ -62,13 +62,21 @@ describe("shared header", () => {
     expect(screen.getByRole("link", { name: "Profile: Alikhan S." })).toBeInTheDocument();
   });
 
+  it("keeps the doctor's established navigation before new practice actions", () => {
+    auth.user = user("DOCTOR");
+    renderLayout("/doctor/schedule");
+    const links = [...document.querySelectorAll<HTMLAnchorElement>(".hp-sidebar .hp-nav-link")].map(link => link.getAttribute("href"));
+    expect(links.slice(0, 4)).toEqual(["/", "/doctor/dashboard", "/doctor/schedule", "/doctor/visits"]);
+    expect(links.slice(4)).toEqual(["/doctor/application", "/doctor/practice"]);
+  });
+
   it("provides one admin navigation set and shared profile/sign-out controls", () => {
-    auth.user = user("ADMIN");
-    renderLayout("/admin/dashboard");
+    auth.user = user("MANAGER");
+    renderLayout("/manager/dashboard");
 
     expect(screen.getAllByRole("link", { name: "Dashboard" })).toHaveLength(1);
-    expect(screen.getByRole("link", { name: "Users" })).toHaveAttribute("href", "/admin/users");
-    expect(screen.getByRole("link", { name: "Statistics" })).toHaveAttribute("href", "/admin/statistics");
+    expect(screen.getByRole("link", { name: "Users" })).toHaveAttribute("href", "/manager/users");
+    expect(screen.getByRole("link", { name: "Statistics" })).toHaveAttribute("href", "/manager/statistics");
     expect(screen.getByRole("link", { name: "Profile: Alikhan S." })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(auth.logout).toHaveBeenCalledOnce();
