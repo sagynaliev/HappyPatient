@@ -53,44 +53,45 @@ export async function runDailyIntegrityIfDue(now = new Date(), intervalMs = conf
 
 export async function getAdminStatistics(from: Date, to: Date, period: 'day'|'week'|'month' = 'day') {
   const [statuses,cancelled,expired,patientTypes,timeSeries,specialties,offices,workload]=await Promise.all([
-    prisma.scheduleSlot.groupBy({by:['status'],where:{startAt:{gte:from,lt:to}},_count:true}),
+    prisma.scheduleSlot.groupBy({by:['status'],where:{patientId:{not:null},startAt:{gte:from,lt:to}},_count:true}),
     prisma.cancelledAppointment.count({where:{startAt:{gte:from,lt:to}}}),
     prisma.expiredAppointment.count({where:{startAt:{gte:from,lt:to}}}),
     prisma.$queryRawUnsafe<Array<{newPatients:number;returningPatients:number}>>(
       'WITH first_visits AS (SELECT s."patientId",MIN(s."startAt") AS first_visit FROM "ScheduleSlot" s WHERE s."patientId" IS NOT NULL AND s."status"=$1::"SlotStatus" AND s."startAt"<$3 GROUP BY s."patientId"), active_patients AS (SELECT DISTINCT s."patientId" FROM "ScheduleSlot" s WHERE s."patientId" IS NOT NULL AND s."status"=$1::"SlotStatus" AND s."startAt">=$2 AND s."startAt"<$3) SELECT COUNT(*) FILTER(WHERE f.first_visit>=$2 AND f.first_visit<$3)::int AS "newPatients",COUNT(*) FILTER(WHERE f.first_visit<$2)::int AS "returningPatients" FROM active_patients a JOIN first_visits f USING("patientId")',
       'OCCUPIED',from,to),
     prisma.$queryRawUnsafe<Array<{period:string;visits:number}>>(
-      'SELECT CASE WHEN $1::text=$4 THEN to_char(date_trunc($1::text,s."startAt" AT TIME ZONE $5),$6) ELSE to_char(date_trunc($1::text,s."startAt" AT TIME ZONE $5),$7) END AS period,COUNT(*)::int AS visits FROM "ScheduleSlot" s WHERE s."startAt">=$2 AND s."startAt"<$3 AND s."status" IN ($8::"SlotStatus",$9::"SlotStatus") GROUP BY 1 ORDER BY 1',
+      'SELECT CASE WHEN $1::text=$4 THEN to_char(date_trunc($1::text,s."startAt" AT TIME ZONE $5),$6) ELSE to_char(date_trunc($1::text,s."startAt" AT TIME ZONE $5),$7) END AS period,COUNT(*)::int AS visits FROM "ScheduleSlot" s WHERE s."patientId" IS NOT NULL AND s."startAt">=$2 AND s."startAt"<$3 AND s."status" IN ($8::"SlotStatus",$9::"SlotStatus") GROUP BY 1 ORDER BY 1',
       period,from,to,'month','Asia/Almaty','YYYY-MM','YYYY-MM-DD','BOOKED','OCCUPIED'),
     prisma.$queryRawUnsafe<Array<{name:string;visits:number}>>(
-      'SELECT c."name",COUNT(*)::int AS visits FROM "ScheduleSlot" s JOIN "Doctor" d ON d."id"=s."doctorId" JOIN "Category" c ON c."id"=d."categoryId" WHERE s."startAt">=$1 AND s."startAt"<$2 AND s."status" IN ($3::"SlotStatus",$4::"SlotStatus") GROUP BY c."name" ORDER BY visits DESC',
+      'SELECT c."name",COUNT(*)::int AS visits FROM "ScheduleSlot" s JOIN "Doctor" d ON d."id"=s."doctorId" JOIN "Category" c ON c."id"=d."categoryId" WHERE s."patientId" IS NOT NULL AND s."startAt">=$1 AND s."startAt"<$2 AND s."status" IN ($3::"SlotStatus",$4::"SlotStatus") GROUP BY c."name" ORDER BY visits DESC',
       from,to,'BOOKED','OCCUPIED'),
     prisma.$queryRawUnsafe<Array<{name:string;visits:number}>>(
-      'SELECT COALESCE(l."name",d."office",d."clinicName",$3)::text AS name,COUNT(*)::int AS visits FROM "ScheduleSlot" s JOIN "Doctor" d ON d."id"=s."doctorId" LEFT JOIN "Location" l ON l."id"=d."locationId" WHERE s."startAt">=$1 AND s."startAt"<$2 AND s."status" IN ($4::"SlotStatus",$5::"SlotStatus") GROUP BY 1 ORDER BY visits DESC',
+      'SELECT COALESCE(l."name",d."office",d."clinicName",$3)::text AS name,COUNT(*)::int AS visits FROM "ScheduleSlot" s JOIN "Doctor" d ON d."id"=s."doctorId" LEFT JOIN "Location" l ON l."id"=d."locationId" WHERE s."patientId" IS NOT NULL AND s."startAt">=$1 AND s."startAt"<$2 AND s."status" IN ($4::"SlotStatus",$5::"SlotStatus") GROUP BY 1 ORDER BY visits DESC',
       from,to,'Unspecified','BOOKED','OCCUPIED'),
     prisma.$queryRawUnsafe<Array<{doctorId:string;doctorName:string;specialty:string;bookedCount:number;completedCount:number;bookedMinutes:number;availableMinutes:number;utilization:number;averageAppointmentsPerWorkingDay:number;cancelled:number;expired:number;office:string}>>(
-      'SELECT d."id" AS "doctorId",concat(u."firstName",chr(32),u."lastName") AS "doctorName",c."name" AS specialty,COUNT(s."id") FILTER(WHERE s."status"=$3::"SlotStatus")::int AS "bookedCount",COUNT(s."id") FILTER(WHERE s."status"=$4::"SlotStatus")::int AS "completedCount",COALESCE(SUM(EXTRACT(EPOCH FROM(s."endAt"-s."startAt"))/60) FILTER(WHERE s."status" IN ($3::"SlotStatus",$4::"SlotStatus")),0)::int AS "bookedMinutes",COALESCE(SUM(EXTRACT(EPOCH FROM(s."endAt"-s."startAt"))/60),0)::int AS "availableMinutes",COALESCE((SUM(EXTRACT(EPOCH FROM(s."endAt"-s."startAt"))/60) FILTER(WHERE s."status" IN ($3::"SlotStatus",$4::"SlotStatus")))/NULLIF(SUM(EXTRACT(EPOCH FROM(s."endAt"-s."startAt"))/60),0),0)::float AS utilization,COALESCE(COUNT(s."id") FILTER(WHERE s."status" IN ($3::"SlotStatus",$4::"SlotStatus"))::numeric/NULLIF(COUNT(DISTINCT (s."startAt" AT TIME ZONE $5)::date),0),0)::float AS "averageAppointmentsPerWorkingDay",(SELECT COUNT(*)::int FROM "CancelledAppointment" ca WHERE ca."doctorId"=d."id" AND ca."startAt">=$1 AND ca."startAt"<$2) AS cancelled,(SELECT COUNT(*)::int FROM "ExpiredAppointment" ea WHERE ea."doctorId"=d."id" AND ea."startAt">=$1 AND ea."startAt"<$2) AS expired,COALESCE(l."name",d."office",d."clinicName",$6)::text AS office FROM "Doctor" d JOIN "User" u ON u."id"=d."userId" JOIN "Category" c ON c."id"=d."categoryId" LEFT JOIN "Location" l ON l."id"=d."locationId" LEFT JOIN "ScheduleSlot" s ON s."doctorId"=d."id" AND s."startAt">=$1 AND s."startAt"<$2 GROUP BY d."id",u."firstName",u."lastName",c."name",l."name",d."office",d."clinicName" ORDER BY "bookedMinutes" DESC',
+      'SELECT d."id" AS "doctorId",concat(u."firstName",chr(32),u."lastName") AS "doctorName",c."name" AS specialty,COUNT(s."id") FILTER(WHERE s."patientId" IS NOT NULL AND s."status"=$3::"SlotStatus")::int AS "bookedCount",COUNT(s."id") FILTER(WHERE s."patientId" IS NOT NULL AND s."checkedInAt" IS NOT NULL AND s."status"=$4::"SlotStatus")::int AS "completedCount",COALESCE(SUM(EXTRACT(EPOCH FROM(s."endAt"-s."startAt"))/60) FILTER(WHERE s."patientId" IS NOT NULL AND s."checkedInAt" IS NOT NULL AND s."status"=$4::"SlotStatus"),0)::int AS "bookedMinutes",COALESCE(SUM(EXTRACT(EPOCH FROM(s."endAt"-s."startAt"))/60) FILTER(WHERE s."status"<>$4::"SlotStatus" OR s."patientId" IS NOT NULL),0)::int AS "availableMinutes",COALESCE((SUM(EXTRACT(EPOCH FROM(s."endAt"-s."startAt"))/60) FILTER(WHERE s."patientId" IS NOT NULL AND s."checkedInAt" IS NOT NULL AND s."status"=$4::"SlotStatus"))/NULLIF(SUM(EXTRACT(EPOCH FROM(s."endAt"-s."startAt"))/60) FILTER(WHERE s."status"<>$4::"SlotStatus" OR s."patientId" IS NOT NULL),0),NULL)::float AS utilization,COALESCE(COUNT(s."id") FILTER(WHERE s."status" IN ($3::"SlotStatus",$4::"SlotStatus"))::numeric/NULLIF(COUNT(DISTINCT (s."startAt" AT TIME ZONE $5)::date),0),0)::float AS "averageAppointmentsPerWorkingDay",(SELECT COUNT(*)::int FROM "CancelledAppointment" ca WHERE ca."doctorId"=d."id" AND ca."startAt">=$1 AND ca."startAt"<$2) AS cancelled,(SELECT COUNT(*)::int FROM "ExpiredAppointment" ea WHERE ea."doctorId"=d."id" AND ea."startAt">=$1 AND ea."startAt"<$2) AS expired,COALESCE(l."name",d."office",d."clinicName",$6)::text AS office FROM "Doctor" d JOIN "User" u ON u."id"=d."userId" JOIN "Category" c ON c."id"=d."categoryId" LEFT JOIN "Location" l ON l."id"=d."locationId" LEFT JOIN "ScheduleSlot" s ON s."doctorId"=d."id" AND s."startAt">=$1 AND s."startAt"<$2 GROUP BY d."id",u."firstName",u."lastName",c."name",l."name",d."office",d."clinicName" ORDER BY "bookedMinutes" DESC',
       from,to,'BOOKED','OCCUPIED','Asia/Almaty','Unspecified'),
   ]);
   const count=(status:string)=>Number(statuses.find(row=>row.status===status)?._count??0);
   const totalVisits=count('BOOKED')+count('OCCUPIED');
   const expiredTotal=expired;
-  const noShowDenominator=totalVisits+expiredTotal;
+  const attendedEligible=await prisma.scheduleSlot.count({where:{status:'OCCUPIED',patientId:{not:null},checkedInAt:{not:null},startAt:{gte:from,lt:new Date(Math.min(to.getTime(),Date.now()))}}});
+  const noShowDenominator=attendedEligible+expiredTotal;
   const availableMinutes=workload.reduce((sum,row)=>sum+Number(row.availableMinutes),0);
   const bookedMinutes=workload.reduce((sum,row)=>sum+Number(row.bookedMinutes),0);
   return {
-    from,to,period,totalVisits,cancelled,expired:expiredTotal,noShowRate:noShowDenominator?expiredTotal/noShowDenominator:0,
-    utilization:availableMinutes?bookedMinutes/availableMinutes:0,
+    from,to,period,totalVisits,cancelled,expired:expiredTotal,noShowRate:noShowDenominator?expiredTotal/noShowDenominator:null,
+    utilization:availableMinutes?bookedMinutes/availableMinutes:null,
     newPatients:Number(patientTypes[0]?.newPatients??0),returningPatients:Number(patientTypes[0]?.returningPatients??0),
     byStatus:[...statuses.map(row=>({status:row.status,count:row._count})),{status:'CANCELLED',count:cancelled},{status:'EXPIRED',count:expiredTotal}],
     timeSeries:timeSeries.map(row=>({period:row.period,visits:Number(row.visits)})),
     bySpecialty:specialties.map(row=>({name:row.name,visits:Number(row.visits)})),
     byOffice:offices.map(row=>({name:row.name,visits:Number(row.visits)})),
-    doctorWorkload:workload.map(row=>({...row,bookedCount:Number(row.bookedCount),completedCount:Number(row.completedCount),bookedMinutes:Number(row.bookedMinutes),availableMinutes:Number(row.availableMinutes),utilization:Number(row.utilization),averageAppointmentsPerWorkingDay:Number(row.averageAppointmentsPerWorkingDay),cancelled:Number(row.cancelled),expired:Number(row.expired)})),
+    doctorWorkload:workload.map(row=>({...row,bookedCount:Number(row.bookedCount),completedCount:Number(row.completedCount),bookedMinutes:Number(row.bookedMinutes),availableMinutes:Number(row.availableMinutes),utilization:row.utilization===null?null:Number(row.utilization),averageAppointmentsPerWorkingDay:Number(row.averageAppointmentsPerWorkingDay),cancelled:Number(row.cancelled),expired:Number(row.expired)})),
   };
 }
 
-/** A record a check flagged, in words an administrator can act on (who, which visit, when). */
+/** A record a check flagged, in words an manager can act on (who, which visit, when). */
 export type IntegritySample = { id: string; title: string; detail: string };
 
 const SAMPLE_ENTITY: Record<string, 'slot' | 'entry' | 'doctor' | 'user' | 'location'> = {

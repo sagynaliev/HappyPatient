@@ -3,21 +3,19 @@ import "../styles/adminPortal.css";
 import "../styles/adminOperations.css";
 
 const tools = [
-  { to: "/admin/dashboard", label: "Dashboard" },
-  { to: "/admin/pricing", label: "Pricing" },
-  { to: "/admin/statistics", label: "Statistics" },
-  { to: "/admin/integrity", label: "Data quality" },
-  { to: "/admin/reference-data", label: "Reference data" },
-  { to: "/admin/time", label: "Demo time" },
+  { to: "/manager/dashboard", label: "Dashboard" },
+  { to: "/manager/pricing", label: "Pricing" },
+  { to: "/manager/statistics", label: "Statistics" },
+  { to: "/manager/reference-data", label: "Specialties & locations" },
 ];
 
 export default function AdminLayout() {
   const { pathname } = useLocation();
-  const current = tools.find((tool) => pathname.startsWith(tool.to))?.to ?? (pathname.replace(/\/$/, "") === "/admin" ? "/admin/dashboard" : undefined);
+  const current = tools.find((tool) => pathname.startsWith(tool.to))?.to ?? (pathname.replace(/\/$/, "") === "/manager" ? "/manager/dashboard" : undefined);
   return (
-    <div className="admin-shell">
+    <div className="admin-shell manager-story-layout">
       <section className="admin-main">
-        <nav className="admin-tools" aria-label="Admin tools">
+        <nav className="admin-tools" aria-label="Manager tools">
           {tools.map((tool) => <Link key={tool.to} to={tool.to} className={`admin-tool${current === tool.to ? " is-active" : ""}`} aria-current={current === tool.to ? "page" : undefined}>{tool.label}</Link>)}
         </nav>
         <Outlet />

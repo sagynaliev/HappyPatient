@@ -11,6 +11,7 @@ const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
   JWT_SECRET: z.string().min(16),
   JWT_EXPIRES_IN: z.string().default('1d'),
+  JOBS_SECRET: z.preprocess(value=>value||undefined,z.string().min(24).optional()),
   RESET_TOKEN_EXPIRES_MINUTES: z.coerce.number().int().positive().default(30),
   RESEND_API_KEY: z.preprocess((value) => value || undefined, z.string().min(1).optional()),
   RESEND_FROM_EMAIL: z.preprocess((value) => value || undefined, z.email().optional()),

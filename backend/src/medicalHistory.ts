@@ -111,7 +111,7 @@ medicalHistoryRouter.get('/medical-history/export', privateRoute(async (req,res)
 }));
 medicalHistoryRouter.get('/medical-history/:entryId', privateRoute(async (req,res) => {
   const entry=await prisma.medicalEntry.findUnique({where:{id:String(req.params.entryId)},include});
-  const patientId=req.user!.role===Role.PATIENT?req.user!.id:entry?.patientId??(typeof req.query.patientId==='string'?req.query.patientId:'');
+  const patientId=entry?.patientId??'';
   if(!entry||!await canAccessMedicalHistory(req.user,patientId)){await prisma.historyAccessAudit.create({data:{actorId:req.user?.id,actorRole:req.user?.role,targetPatientId:patientId||'unknown',endpoint:'get',outcome:'denied'}}).catch(()=>undefined);return res.status(404).json({error:'History unavailable.'});}
   return res.json({entry});
 }));

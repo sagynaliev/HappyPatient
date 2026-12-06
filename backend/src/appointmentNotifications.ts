@@ -1,13 +1,13 @@
+import { deliverNotification, deliveryJson, queueExistingEmail } from './emailDelivery';
 import { randomUUID } from 'node:crypto';
-import { Resend } from 'resend';
 import { prisma } from './prisma';
 import { config } from './config';
 import { brandedEmail, EmailTone, platformUrl } from './email/layout';
 import { appointmentEmail, reminderEmail } from './email/appointment';
-import { registrationReceiptPdf, RegistrationReceiptData } from './registrationReceipt';
+import { RegistrationReceiptData } from './registrationReceipt';
 
 export type AppointmentEvent = 'BOOKED' | 'CANCELLED' | 'CHECKED_IN';
-export type SystemEvent = 'WELCOME' | 'PROFILE_UPDATED' | 'PASSWORD_CHANGED' | 'SCHEDULE_CREATED' | 'APPOINTMENT_RELEASED';
+export type SystemEvent = 'WELCOME' | 'PROFILE_UPDATED' | 'PASSWORD_CHANGED' | 'SCHEDULE_CREATED' | 'APPOINTMENT_RELEASED' | 'DOCTOR_APPLICATION';
 export type NotificationType = AppointmentEvent | SystemEvent;
 
 export const formatAlmaty = (value: Date) =>
@@ -48,20 +48,11 @@ export async function notifyUser(input: {
     if (!input.email || !config.RESEND_API_KEY) {
       return await prisma.notification.create({ data: { ...base, channel: 'in-app', status: 'RECORDED' } });
     }
-    // Claim the unique event before contacting the provider. A racing worker cannot send it twice.
-    const notification = await prisma.notification.create({ data: { ...base, channel: 'email', status: 'PENDING' } });
-    let outcome: { status: string; error?: string; deliveredAt?: Date };
-    try {
-      if (input.type === 'CHECKED_IN' && !input.receipt) throw new Error('Registration receipt required');
-      const content = input.html ? { html: input.html, text: input.text ?? input.message } : brandedEmail({ title: input.subject, message: input.message, tone: systemTones[input.type] });
-      const attachments = input.receipt ? [{ filename: `HappyPatient-registration-${input.receipt.reference}.pdf`, content: registrationReceiptPdf(input.receipt), contentType: 'application/pdf' }] : undefined;
-      const result = await new Resend(config.RESEND_API_KEY).emails.send({ from: 'onboarding@resend.dev', to: input.email, subject: input.subject, ...content, attachments }, { idempotencyKey: base.eventKey });
-      outcome = result.error ? { status: 'FAILED', error: 'Email provider rejected delivery' } : { status: 'DELIVERED', deliveredAt: new Date() };
-    } catch {
-      outcome = { status: 'FAILED', error: 'Email or receipt generation failed' };
-    }
-    await prisma.notification.updateMany({ where: { id: notification.id }, data: outcome });
-    return { ...notification, ...outcome };
+    if (input.type === 'CHECKED_IN' && !input.receipt) return await prisma.notification.create({data:{...base,channel:'email',status:'FAILED',error:'Registration receipt is not ready. Use Retry receipt email from the saved receipt.'}});
+    const content = input.html ? { html: input.html, text: input.text ?? input.message } : brandedEmail({ title: input.subject, message: input.message, tone: systemTones[input.type] });
+    const notification = await prisma.notification.create({ data: { ...base, channel: 'email', status: 'PENDING', nextAttemptAt: new Date(), deliveryPayload: deliveryJson({ email: input.email, ...content, ...(input.receipt ? { receipt: input.receipt } : {}) }) } });
+    const delivered = await deliverNotification(notification);
+    return { ...notification, status: delivered ? 'DELIVERED' : 'FAILED' };
   } catch (error: unknown) {
     if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') return null;
     console.error('Notification could not be stored', { type: input.type });
@@ -73,43 +64,16 @@ export async function notifyUser(input: {
  * Emails an upcoming-visit reminder whose in-app copy already exists. Never throws and sends nothing
  * without an address or RESEND_API_KEY. The provider idempotency key keeps retries from duplicating it.
  */
-export async function sendReminderEmail(input: { eventKey: string; email?: string | null; slotId: string; doctor: string; reference: string; startAt: Date; endAt: Date; office?: string | null }) {
+export async function sendReminderEmail(input: { eventKey: string; email?: string | null; slotId: string; doctor: string; reference: string; startAt: Date; endAt: Date; office?: string | null; bookingVersion?: Date }) {
   if (!input.email || !config.RESEND_API_KEY) return false;
-  try {
-    const content = reminderEmail({ doctor: input.doctor, reference: input.reference, slotId: input.slotId, startAt: input.startAt, endAt: input.endAt, office: input.office, frontendUrl: config.FRONTEND_URL });
-    const result = await new Resend(config.RESEND_API_KEY).emails.send({ from: 'onboarding@resend.dev', to: input.email, subject: content.subject, html: content.html, text: content.text }, { idempotencyKey: input.eventKey });
-    if (result.error) return false;
-    await prisma.notification.updateMany({ where: { eventKey: input.eventKey }, data: { channel: 'email', deliveredAt: new Date() } });
-    return true;
-  } catch {
-    return false;
-  }
+  const content = reminderEmail({ doctor: input.doctor, reference: input.reference, slotId: input.slotId, startAt: input.startAt, endAt: input.endAt, office: input.office, frontendUrl: config.FRONTEND_URL });
+  return queueExistingEmail(input.eventKey, { email: input.email, html: content.html, text: content.text, expiresAt: input.startAt.toISOString(), ...(input.bookingVersion ? { bookingVersion: input.bookingVersion.toISOString() } : {}) });
 }
 
 export async function sendMissedVisitEmail(input: { eventKey: string; email: string; subject: string; message: string }) {
   if (!config.RESEND_API_KEY) return;
-  try {
-    const content = brandedEmail({
-      title: input.subject,
-      message: input.message,
-      tone: 'warning',
-      status: 'Missed',
-      action: { label: 'View past appointments', url: `${platformUrl(config.FRONTEND_URL)}/appointments?tab=past` },
-    });
-    const result = await new Resend(config.RESEND_API_KEY).emails.send({
-      from: config.RESEND_FROM_EMAIL ?? 'onboarding@resend.dev',
-      to: input.email,
-      subject: input.subject,
-      ...content,
-    }, { idempotencyKey: input.eventKey });
-    if (result.error) return;
-    await prisma.notification.updateMany({
-      where: { eventKey: input.eventKey },
-      data: { channel: 'email', status: 'DELIVERED', deliveredAt: new Date() },
-    });
-  } catch {
-    // The in-app notification was saved with the release and remains visible.
-  }
+  const content = brandedEmail({ title: input.subject, message: input.message, tone: 'warning', status: 'Missed', action: { label: 'View past appointments', url: `${platformUrl(config.FRONTEND_URL)}/appointments?tab=past` } });
+  await queueExistingEmail(input.eventKey, { email: input.email, ...content });
 }
 
 const patientCopy: Record<AppointmentEvent, (ref: string, doctor: string, when: string, reason?: string) => { subject: string; message: string }> = {

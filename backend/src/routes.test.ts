@@ -3,7 +3,7 @@ import request from 'supertest';
 import { Role, SlotStatus } from '@prisma/client';
 
 const prismaMock = vi.hoisted(() => ({
-  doctor: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+  doctor: { count:vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
   category: { findMany: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
   referenceDataAudit: { findMany: vi.fn(), create: vi.fn() },
   location: { findMany: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn(), count: vi.fn(), create: vi.fn(), update: vi.fn() },
@@ -48,6 +48,7 @@ beforeEach(() => {
   prismaMock.visitTreatment.findMany.mockResolvedValue([]);
   prismaMock.visitTreatment.groupBy.mockResolvedValue([]);
   prismaMock.visitTreatment.count.mockResolvedValue(0);
+  prismaMock.doctor.count.mockResolvedValue(1);
   prismaMock.doctor.findMany.mockResolvedValue([]);
   prismaMock.location.findMany.mockResolvedValue([]);
   prismaMock.category.findFirst.mockResolvedValue(null);
@@ -56,7 +57,7 @@ beforeEach(() => {
   prismaMock.referenceDataAudit.create.mockResolvedValue({id:'ref-audit'});
   prismaMock.referenceDataAudit.findMany.mockResolvedValue([]);
   prismaMock.doctor.findUnique.mockResolvedValue({
-    id: 'doctor-1',
+    id: 'doctor-1',verificationStatus:'APPROVED',consultationFee:1000,categoryId:'category-1',city:'Almaty',streetAddress:'Abay 10',
     userId: 'doctor-user',
     office: 'North Clinic',
     category: { name: 'Cardiology' },
@@ -74,7 +75,8 @@ beforeEach(() => {
   });
   notificationMock.mockResolvedValue({ channel: 'local', message: 'Confirmation notification recorded for local development.' });
   prismaMock.notification.findUnique.mockResolvedValue(null);
-  prismaMock.notification.create.mockResolvedValue({ id: 'notification-1', status: 'RECORDED', channel: 'in-app' });
+  prismaMock.notification.create.mockImplementation(async({data})=>({id:'notification-1',...data,attempts:0}));
+  prismaMock.location.findFirst.mockResolvedValue({id:'city1',name:'Almaty',kind:'city',active:true});
   prismaMock.receipt.upsert.mockResolvedValue({ id: 'receipt-1', slotId: 'slot-1', reference: 'HP-SLOT-1', status: 'READY' });
   prismaMock.$transaction.mockImplementation(async (callback) => callback(prismaMock));
   prismaMock.cancelledAppointment.findMany.mockResolvedValue([]);
@@ -140,7 +142,7 @@ describe('Sprint 3 front-desk workflows', () => {
     const response = await request(app).post('/api/appointments/slot-1/cancel').set('Authorization', bearer(Role.PATIENT, 'patient-user')).send({ reason: 'Feeling better' }).expect(200);
     expect(response.body.cancelled).toBe(true);
     expect(prismaMock.cancelledAppointment.create).toHaveBeenCalledWith({ data: expect.objectContaining({ slotId: 'slot-1', patientId: 'patient-user', reason: 'Feeling better', cancelledByRole: Role.PATIENT }) });
-    expect(prismaMock.scheduleSlot.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { status: SlotStatus.FREE, patientId: null, visitPurpose: null, consultationType: null } }));
+    expect(prismaMock.scheduleSlot.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({status:SlotStatus.FREE,patientId:null,visitPurpose:null,consultationType:null}) }));
     expect(prismaMock.notification.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ type: 'CANCELLED', message: expect.stringContaining('Reason: Feeling better') }) }));
   });
 
@@ -184,7 +186,7 @@ describe('notifications for both sides of an appointment', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     const created = prismaMock.notification.create.mock.calls.map(([arg]) => arg.data);
     expect(created).toEqual(expect.arrayContaining([
-      expect.objectContaining({ userId: 'patient-user', type: 'BOOKED', subject: 'Appointment Confirmed | Happy Patient' }),
+      expect.objectContaining({ userId: 'patient-user', type: 'BOOKED', subject: 'Appointment Booked | Happy Patient' }),
       expect.objectContaining({ userId: 'doctor-user', type: 'BOOKED', subject: 'New appointment booked', message: expect.stringContaining('Casey Patient') }),
     ]));
   });
@@ -226,17 +228,17 @@ describe('front-desk availability picker', () => {
     expect(response.body.doctors).toHaveLength(1);
     expect(response.body.doctors[0]).toMatchObject({ id: 'doc-a', name: 'Dr. Ann Heart', specialty: 'Cardiology' });
     expect(response.body.doctors[0].slots.map((slot: { id: string }) => slot.id)).toEqual(['s1', 's2']);
-    expect(prismaMock.scheduleSlot.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ status: SlotStatus.FREE, doctor: { category: { name: { in: ['Cardiology', 'Neurology'] } } } }) }));
+    expect(prismaMock.scheduleSlot.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ status: SlotStatus.FREE, doctor:{verificationStatus:'APPROVED',category:{name:{in:['Cardiology','Neurology']}}} }) }));
   });
 
-  it('is only available to front-desk staff and admins', async () => {
+  it('is only available to front-desk staff and managers', async () => {
     await request(app).get('/api/front-desk/availability').set('Authorization', bearer(Role.PATIENT, 'patient-user')).expect(403);
   });
 });
 
 describe('notification bell endpoints', () => {
   it('returns only the signed-in user notifications with an unread count', async () => {
-    prismaMock.notification.findMany.mockResolvedValueOnce([{ id: 'n1', type: 'BOOKED', subject: 'Appointment Confirmed | Happy Patient', readAt: null }]);
+    prismaMock.notification.findMany.mockResolvedValueOnce([{ id: 'n1', type: 'BOOKED', subject: 'Appointment Booked | Happy Patient', readAt: null }]);
     prismaMock.notification.count.mockResolvedValueOnce(1);
     const response = await request(app).get('/api/notifications').set('Authorization', bearer(Role.PATIENT, 'patient-user')).expect(200);
     expect(response.body.unreadCount).toBe(1);
@@ -272,7 +274,7 @@ describe('authenticated self profile endpoints', () => {
       .expect(200);
     expect(prismaMock.user.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'patient-user' },
-      data: { firstName: 'Casey', lastName: 'Patient', phone: '+7 700 111 22 33' },
+      data: expect.objectContaining({ firstName: 'Casey', lastName: 'Patient', phone: '+7 700 111 22 33' }),
     }));
     expect(response.body.user.maskedIin).toBe('••••••••••11');
     expect(response.body.user).not.toHaveProperty('iin');
@@ -330,7 +332,7 @@ describe('authenticated self profile endpoints', () => {
         consultationType: true,
         checkedInAt: true,
         updatedAt: true,
-        doctorId: true,
+        doctorId: true,bookedAt:true,consultationPriceKzt:true,consultationRuleId:true,place:true,
         doctor: {
           select: {
             id: true,
@@ -373,25 +375,11 @@ describe('authenticated self profile endpoints', () => {
 });
 
 describe('Sprint 2 doctor endpoints', () => {
-  it('returns only unique configured cities without inventing options', async () => {
-    prismaMock.doctor.findMany.mockResolvedValue([
-      { city: 'Almaty' },
-      { city: ' almaty ' },
-      { city: 'Astana' },
-      { city: 'Shymkent' },
-      { city: null },
-      { city: ' ' },
-    ]);
-    const response = await request(app).get('/api/doctors/locations').expect(200);
-    expect(response.body.cities).toEqual(['Almaty', 'Astana', 'Shymkent']);
-    expect(prismaMock.doctor.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({
-        city: { not: null },
-        category: { active: true },
-      }),
-      select: { city: true },
-      distinct: ['city'],
-    }));
+  it('lists supported active cities rather than arbitrary doctor input',async()=>{
+    prismaMock.location.findMany.mockResolvedValue([{name:'Almaty'},{name:'Astana'}]);
+    const response=await request(app).get('/api/doctors/locations').expect(200);
+    expect(response.body.cities).toEqual(['Almaty','Astana']);
+    expect(prismaMock.location.findMany).toHaveBeenCalledWith(expect.objectContaining({where:{kind:'city',active:true}}));
   });
 
   it('filters doctors by exact city while preserving existing search filters', async () => {
@@ -435,7 +423,8 @@ describe('Sprint 2 doctor endpoints', () => {
   });
 
   it('does not query slots when no doctor matches', async () => {
-    prismaMock.doctor.findMany.mockResolvedValue([]);
+    prismaMock.doctor.count.mockResolvedValue(1);
+  prismaMock.doctor.findMany.mockResolvedValue([]);
     await request(app).get('/api/doctors?q=nobody').expect(200);
     expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
   });
@@ -574,7 +563,7 @@ describe('Sprint 2 doctor endpoints', () => {
     expect(response.body.slots[0].status).toBe('BOOKED');
     expect(response.body.doctor).toEqual({
       id: 'doctor-1',
-      office: 'North Clinic',
+      office:'North Clinic',city:'Almaty',streetAddress:'Abay 10',
       category: { name: 'Cardiology' },
       user: { firstName: 'Sam', lastName: 'Doctor' },
     });
@@ -637,7 +626,7 @@ describe('Sprint 2 doctor endpoints', () => {
     expect(response.body.slot.patient.id).toBe('patient-1');
     expect(prismaMock.scheduleSlot.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'slot-1', doctorId: 'doctor-1', status: SlotStatus.FREE },
-      data: { status: 'BOOKED', patientId: 'patient-1', visitPurpose: 'Consultation', consultationType: 'in-person:first' },
+      data: expect.objectContaining({ status: 'BOOKED', patientId: 'patient-1', visitPurpose: 'Consultation', consultationType: 'in-person:first' }),
     }));
   });
 
@@ -660,7 +649,7 @@ describe('Sprint 2 doctor endpoints', () => {
     await request(app).patch('/api/doctors/me/schedule/slot-1')
       .set('Authorization', bearer(Role.DOCTOR, 'doctor-user'))
       .send({ status: 'BOOKED', patientId: 'patient-1', visitPurpose: 'Consultation' })
-      .expect(400);
+      .expect(409);
     expect(prismaMock.scheduleSlot.updateMany).not.toHaveBeenCalled();
   });
 
@@ -674,7 +663,7 @@ describe('Sprint 2 doctor endpoints', () => {
       .expect(200);
     expect(prismaMock.scheduleSlot.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'slot-1', doctorId: 'doctor-1', status: SlotStatus.BOOKED },
-      data: { status: 'FREE', patientId: null, visitPurpose: null, consultationType: null },
+      data: expect.objectContaining({ status: 'FREE', patientId: null, visitPurpose: null, consultationType: null }),
     }));
   });
 
@@ -740,16 +729,13 @@ describe('Sprint 2 doctor endpoints', () => {
         city: 'Almaty',
         clinicName: 'Central Clinic',
         streetAddress: '18 Abay Avenue',
-        officeNumber: 'Office 101',
+        officeNumber:'Office 101',locationId:null,office:'Office 101',
       },
     }));
     await request(app).put('/api/doctors/me/location')
       .set('Authorization', bearer(Role.DOCTOR, 'doctor-user'))
-      .send({ city: ' ', clinicName: '', streetAddress: null, officeNumber: null })
-      .expect(200);
-    expect(prismaMock.doctor.update).toHaveBeenLastCalledWith(expect.objectContaining({
-      data: { city: null, clinicName: null, streetAddress: null, officeNumber: null },
-    }));
+      .send({city:' ',clinicName:'',streetAddress:null,officeNumber:null}).expect(400);
+    expect(prismaMock.doctor.update).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -788,13 +774,9 @@ describe('Sprint 5-6 story gaps', () => {
     expect(prismaMock.doctor.update).not.toHaveBeenCalled();
   });
 
-  it('shows admins refused record access without record content (story 23)', async () => {
-    prismaMock.historyAccessAudit.findMany.mockResolvedValue([{ id: 'a1', createdAt: new Date('2026-11-10T10:00:00Z'), actorRole: Role.DOCTOR, endpoint: 'get', targetPatientId: 'patient-user', actor: { firstName: 'Sam', lastName: 'Doctor' } }]);
-    prismaMock.historyAccessAudit.count.mockResolvedValue(3);
-    prismaMock.user.findMany.mockResolvedValue([{ id: 'patient-user', firstName: 'Casey', lastName: 'Patient' }]);
-    await request(app).get('/api/admin/security/access-attempts').set('Authorization', bearer(Role.DOCTOR, 'doctor-user')).expect(403);
-    const response = await request(app).get('/api/admin/security/access-attempts').set('Authorization', bearer(Role.ADMIN, 'admin-user')).expect(200);
-    expect(response.body).toEqual({ lastWeek: 3, attempts: [{ id: 'a1', createdAt: '2026-11-10T10:00:00.000Z', actor: 'Sam Doctor', actorRole: 'DOCTOR', action: 'get', patient: 'Casey Patient' }] });
+  it('keeps technical security logs out of Manager workflows',async()=>{
+    await request(app).get('/api/manager/security/access-attempts').set('Authorization',bearer(Role.MANAGER)).expect(404);
+    expect(prismaMock.historyAccessAudit.findMany).not.toHaveBeenCalled();
   });
 });
 
@@ -810,7 +792,7 @@ describe('branded appointment emails through real routes (mocked Resend)', () =>
     prismaMock.scheduleSlot.findFirst.mockResolvedValueOnce({ id: 'slot-1', startAt: new Date(Date.now() + 86400000), status: SlotStatus.BOOKED, updatedAt: new Date() });
     await request(app).post('/api/doctors/doctor-1/schedule/slot-1/book').set('Authorization', bearer(Role.PATIENT, 'patient-user')).send({ visitPurpose: 'Private clinical purpose' }).expect(201);
     await vi.waitFor(() => expect(sendEmail).toHaveBeenCalledOnce());
-    expect(sendEmail.mock.calls[0][0]).toMatchObject({ subject: 'Appointment Confirmed | Happy Patient', to: 'patient@example.test' });
+    expect(sendEmail.mock.calls[0][0]).toMatchObject({ subject: 'Appointment Booked | Happy Patient', to: 'patient@example.test' });
     expect(sendEmail.mock.calls[0][0].html).not.toContain('Private clinical purpose');
     prismaMock.scheduleSlot.updateMany.mockResolvedValueOnce({ count: 0 });
     await request(app).post('/api/doctors/doctor-1/schedule/slot-1/book').set('Authorization', bearer(Role.PATIENT)).send({ visitPurpose: 'Follow-up' }).expect(409);
@@ -918,7 +900,7 @@ describe('manual availability protects active appointments', () => {
     await request(app).patch('/api/doctors/me/schedule/slot-1').set('Authorization', bearer(Role.DOCTOR)).send({ status: 'FREE' }).expect(200);
     expect(prismaMock.scheduleSlot.updateMany).toHaveBeenCalledWith({
       where: { id: 'slot-1', doctorId: 'doctor-1', status: SlotStatus.OCCUPIED, patientId: null, checkedInAt: null },
-      data: { status: SlotStatus.FREE, patientId: null, visitPurpose: null, consultationType: null },
+      data: expect.objectContaining({ status: SlotStatus.FREE, patientId: null, visitPurpose: null, consultationType: null }),
     });
     expect(prismaMock.cancelledAppointment.create).not.toHaveBeenCalled();
     expect(prismaMock.notification.create).not.toHaveBeenCalled();
@@ -936,7 +918,7 @@ describe('manual availability protects active appointments', () => {
 
 describe('Sprint 4 walk-in boundaries', () => {
   const input = { iin: '990101300122', firstName: 'Walk', lastName: 'In', doctorId: 'doctor-1', slotId: 'slot-9', visitPurpose: 'Consultation' };
-  it.each([[1800000, 'OCCUPIED'], [1801000, 'BOOKED'], [0, 'OCCUPIED'], [-60000, 'OCCUPIED']])('server decides status at %i ms', async (delta, status) => {
+  it.each([[1800000, 'BOOKED'], [1801000, 'BOOKED'], [0, 'OCCUPIED'], [-60000, 'OCCUPIED']])('server decides status at %i ms', async (delta, status) => {
     const now = new Date('2026-11-02T05:00:00Z');
     vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(now);
     try {
@@ -947,7 +929,7 @@ describe('Sprint 4 walk-in boundaries', () => {
       expect(prismaMock.scheduleSlot.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ status: 'FREE', endAt: { gt: now } }) }));
     } finally { vi.useRealTimers(); }
   });
-  it('rejects non-free slots', async () => { await request(app).post('/api/front-desk/walk-ins').set('Authorization', bearer(Role.ADMIN)).send(input).expect(409); expect(prismaMock.user.create).not.toHaveBeenCalled(); });
+  it('rejects non-free slots', async () => { await request(app).post('/api/front-desk/walk-ins').set('Authorization', bearer(Role.MANAGER)).send(input).expect(409); expect(prismaMock.user.create).not.toHaveBeenCalled(); });
   it('returns conflict when another request claims the slot', async () => {
     prismaMock.scheduleSlot.findFirst.mockResolvedValueOnce({ id: 'slot-9', startAt: new Date(Date.now() + 3600000), doctor: { user: { firstName: 'Sam', lastName: 'Doctor' } } });
     prismaMock.user.findUnique.mockResolvedValueOnce({ id: 'patient', role: Role.PATIENT });
@@ -980,9 +962,9 @@ describe('Sprint 5–6 visit cost', () => {
   });
 });
 
-describe('Sprint 5–6 administrator access', () => {
+describe('Sprint 5–6 manager access', () => {
   it.each([
-    ['GET','/api/admin/pricing'],['GET','/api/admin/statistics'],['POST','/api/admin/integrity/run'],['GET','/api/admin/reference/locations'],
+    ['GET','/api/manager/pricing'],['GET','/api/manager/statistics'],['GET','/api/manager/reference/locations'],
   ])('%s %s is denied to patients', async (method,path) => {
     const pending=method==='POST'?request(app).post(path):request(app).get(path);const response=await pending.set('Authorization',bearer(Role.PATIENT));
     expect(response.status).toBe(403);
@@ -993,46 +975,39 @@ describe('Sprint 5–6 administrator access', () => {
 describe('Sprint 5–6 reference data management',()=>{
   it('rejects case-insensitive duplicate categories',async()=>{
     prismaMock.category.findFirst.mockResolvedValueOnce({id:'existing',name:'Cardiology'});
-    await request(app).post('/api/admin/reference/categories').set('Authorization',bearer(Role.ADMIN)).send({name:'cardiology'}).expect(409);
+    await request(app).post('/api/manager/reference/categories').set('Authorization',bearer(Role.MANAGER)).send({name:'cardiology'}).expect(409);
     expect(prismaMock.category.create).not.toHaveBeenCalled();
   });
   it('creates a category and records its audit atomically',async()=>{
-    await request(app).post('/api/admin/reference/categories').set('Authorization',bearer(Role.ADMIN)).send({name:'New specialty'}).expect(201);
+    await request(app).post('/api/manager/reference/categories').set('Authorization',bearer(Role.MANAGER)).send({name:'New specialty'}).expect(201);
     expect(prismaMock.category.create).toHaveBeenCalledOnce();
     expect(prismaMock.referenceDataAudit.create).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({entity:'category',entityId:'category-new',action:'created'})}));
   });
   it('puts clinics in cities and floors in clinics (city → clinic → floor → office)',async()=>{
     prismaMock.location.findUnique.mockResolvedValueOnce({id:'city-1',kind:'city',name:'Almaty',parentId:null,active:true});
-    await request(app).post('/api/admin/reference/locations').set('Authorization',bearer(Role.ADMIN)).send({name:'Floor 2',kind:'floor',parentId:'city-1'}).expect(400);
+    await request(app).post('/api/manager/reference/locations').set('Authorization',bearer(Role.MANAGER)).send({name:'Floor 2',kind:'floor',parentId:'city-1'}).expect(400);
     prismaMock.location.findUnique.mockResolvedValueOnce({id:'city-1',kind:'city',name:'Almaty',parentId:null,active:true});
     prismaMock.location.findFirst.mockResolvedValueOnce(null);
     prismaMock.$transaction.mockImplementationOnce(async(fn:(tx:typeof prismaMock)=>unknown)=>fn(prismaMock));
     prismaMock.location.create.mockResolvedValueOnce({id:'clinic-1',kind:'clinic',name:'Central Clinic',parentId:'city-1',active:true});
-    const created=await request(app).post('/api/admin/reference/locations').set('Authorization',bearer(Role.ADMIN)).send({name:'Central Clinic',kind:'clinic',parentId:'city-1'}).expect(201);
+    const created=await request(app).post('/api/manager/reference/locations').set('Authorization',bearer(Role.MANAGER)).send({name:'Central Clinic',kind:'clinic',parentId:'city-1'}).expect(201);
     expect(created.body.location).toEqual(expect.objectContaining({kind:'clinic',parentId:'city-1'}));
   });
   it('does not move a location to another parent',async()=>{
     prismaMock.location.findUnique.mockResolvedValueOnce({id:'office',kind:'office',name:'Room 1',parentId:'floor',active:true});
-    await request(app).patch('/api/admin/reference/locations/office').set('Authorization',bearer(Role.ADMIN)).send({parentId:'other-floor'}).expect(400);
+    await request(app).patch('/api/manager/reference/locations/office').set('Authorization',bearer(Role.MANAGER)).send({parentId:'other-floor'}).expect(400);
     expect(prismaMock.location.update).not.toHaveBeenCalled();
   });
-  it('lets admins read reference change audit and denies other roles',async()=>{
-    await request(app).get('/api/admin/reference/audit').set('Authorization',bearer(Role.ADMIN)).expect(200);
-    await request(app).get('/api/admin/reference/audit').set('Authorization',bearer(Role.FRONT_DESK)).expect(403);
+  it('lets managers read reference change audit and denies other roles',async()=>{
+    await request(app).get('/api/manager/reference/audit').set('Authorization',bearer(Role.MANAGER)).expect(200);
+    await request(app).get('/api/manager/reference/audit').set('Authorization',bearer(Role.FRONT_DESK)).expect(403);
   });
 });
 
 describe('demo clock', () => {
-  it('lets only an admin move app time and reports it to everyone', async () => {
-    const initial = await request(app).get('/api/time').expect(200);
-    expect(initial.body.offsetMinutes).toBe(0);
-    await request(app).post('/api/admin/time').set('Authorization', bearer(Role.DOCTOR)).send({ offsetMinutes: 30 }).expect(403);
-    await request(app).post('/api/admin/time').set('Authorization', bearer(Role.ADMIN)).send({ offsetMinutes: 99999999 }).expect(400);
-    const moved = await request(app).post('/api/admin/time').set('Authorization', bearer(Role.ADMIN)).send({ offsetMinutes: 90 }).expect(200);
-    expect(moved.body.offsetMinutes).toBe(90);
-    expect((await request(app).get('/api/time')).body.offsetMinutes).toBe(90);
-    const reset = await request(app).post('/api/admin/time').set('Authorization', bearer(Role.ADMIN)).send({ offsetMinutes: 0 }).expect(200);
-    expect(reset.body.offsetMinutes).toBe(0);
+  it('uses real time and exposes no Manager clock controls',async()=>{
+    const initial=await request(app).get('/api/time').expect(200);expect(initial.body.offsetMinutes).toBe(0);expect(initial.body.enabled).toBe(false);
+    await request(app).post('/api/manager/time').set('Authorization',bearer(Role.MANAGER)).send({offsetMinutes:90}).expect(404);
   });
 });
 
@@ -1043,7 +1018,7 @@ describe('admin appointment labels', () => {
       { id: 'a', status: 'BOOKED', startAt: new Date('2099-01-01T05:00:00Z'), visitPurpose: null, doctor, patient: { firstName: 'Ann', lastName: 'B', email: 'a@x.test' } },
       { id: 'b', status: 'OCCUPIED', startAt: new Date('2099-01-01T06:00:00Z'), visitPurpose: null, doctor, patient: { firstName: 'Bob', lastName: 'C', email: 'b@x.test' } },
     ]);
-    const response = await request(app).get('/api/admin/appointments').set('Authorization', bearer(Role.ADMIN)).expect(200);
+    const response = await request(app).get('/api/manager/appointments').set('Authorization', bearer(Role.MANAGER)).expect(200);
     expect(response.body.appointments.map((item: { status: string }) => item.status)).toEqual(['Booked', 'Checked in']);
   });
 });
@@ -1068,9 +1043,8 @@ describe('sign-in under load and admin user edits', () => {
     expect(blocked.status).toBe(429);
     expect(blocked.body.error).toMatch(/Too many sign-in attempts/);
   });
-  it('rejects an invalid role or email in an admin user edit before touching the database', async () => {
-    await request(app).patch('/api/admin/users/u1').set('Authorization', bearer(Role.ADMIN)).send({ role: 'SUPERUSER' }).expect(400);
-    await request(app).patch('/api/admin/users/u1').set('Authorization', bearer(Role.ADMIN)).send({ email: 'not-an-email' }).expect(400);
+  it('does not expose a technical role editor to Managers',async()=>{
+    await request(app).patch('/api/manager/users/patient-user').set('Authorization',bearer(Role.MANAGER)).send({role:'MANAGER'}).expect(404);
     expect(prismaMock.user.update).not.toHaveBeenCalled();
   });
 });
@@ -1158,7 +1132,7 @@ describe('treatments on a visit (story 28)', () => {
     expect(response.body.totalKzt).toBe(18500);
     expect(response.body.lines).toEqual([
       { kind: 'consultation', label: 'Consultation fee', amountKzt: 10000 },
-      { kind: 'treatment', label: 'Knee ultrasound', amountKzt: 8500, ruleId: 'us' },
+      { kind: 'treatment', label:'Knee ultrasound · 1 × 8500 KZT',amountKzt:8500, ruleId: 'us' },
     ]);
   });
 });
@@ -1193,11 +1167,11 @@ describe('consultation types (story 30)', () => {
     prismaMock.scheduleSlot.findFirst.mockResolvedValueOnce({ id: 'visit-1', patientId: 'patient-user', doctorId: 'doctor-1', consultationType: 'online:first', updatedAt: new Date('2026-11-02T00:00:00Z'), startAt: new Date('2026-11-03T00:00:00Z'), endAt: new Date('2026-11-03T00:30:00Z'), doctor: { consultationFee: 12000, categoryId: 'cat-1', locationId: 'office-1' } });
     prismaMock.pricingRule.findMany.mockResolvedValueOnce([visitRule({ id: 'online', consultationType: 'online', amountKzt: 8000 }), { ...visitRule({ id: 'parking', kind: 'parking', ratePerHourKzt: 500 }) }]);
     const response = await request(app).get('/api/me/appointments/visit-1/cost').set('Authorization', bearer(Role.PATIENT, 'patient-user')).expect(200);
-    expect(response.body).toMatchObject({ consultationKzt: 8000, consultationType: 'online:first', parking: null });
+    expect(response.body).toMatchObject({ consultationKzt: 8000, consultationType: 'online:first' });
   });
 
   it('accepts only listed consultation types on a price rule', async () => {
-    await request(app).post('/api/admin/pricing').set('Authorization', bearer(Role.ADMIN, 'admin-user')).send({ kind: 'visit', amountKzt: 9000, consultationType: 'weekend', effectiveFrom: '2026-12-01T00:00:00Z' }).expect(400);
+    await request(app).post('/api/manager/pricing').set('Authorization', bearer(Role.MANAGER, 'admin-user')).send({ kind: 'visit', amountKzt: 9000, consultationType: 'weekend', effectiveFrom: '2026-12-01T00:00:00Z' }).expect(400);
   });
 });
 

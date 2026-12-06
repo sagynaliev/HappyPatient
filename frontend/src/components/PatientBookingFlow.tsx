@@ -26,7 +26,7 @@ type BookingStep = 1 | 2 | 3 | 4;
 type PatientBookingFlowProps = {
   doctor: DoctorProfile | null;
   doctorName: string;
-  consultationFee?: number;
+  consultationFee?: number|null;
   patient: User | null;
   date: string;
   onDateChange: (date: string) => void;
@@ -112,7 +112,7 @@ export default function PatientBookingFlow({
   const [consultationType, setConsultationTypeState] = useState<ConsultationChannel | "">("in-person");
   const setConsultationType = (channel: ConsultationChannel) => { setConsultationTypeState(channel); onChannelChange?.(channel); };
   // The patient's own prices: first or follow-up visit with this doctor, in person or online.
-  const [pricing, setPricing] = useState<{ visitKind: VisitKind; prices: Record<ConsultationChannel, number> } | null>(null);
+  const [pricing, setPricing] = useState<{ visitKind: VisitKind; prices: Record<ConsultationChannel, number|null> } | null>(null);
   useEffect(() => {
     if (!doctor?.id || !patient) return;
     let active = true;
@@ -182,8 +182,8 @@ export default function PatientBookingFlow({
     }
   }, [error, onSlotTaken]);
 
-  const formatFee = (value?: number) => typeof value === "number" && value > 0 ? `${new Intl.NumberFormat("en-US").format(value)} KZT` : "";
-  const feeFor = (channel: ConsultationChannel) => formatFee(pricing?.prices[channel] ?? (channel === "in-person" ? consultationFee : undefined));
+  const formatFee = (value?: number|null) => typeof value === "number" ? `${new Intl.NumberFormat("en-US").format(value)} KZT` : "Price unavailable";
+  const feeFor = (channel: ConsultationChannel) => formatFee(pricing ? pricing.prices[channel] : (channel === "in-person" ? consultationFee : undefined));
   const visitKindLabel = pricing?.visitKind === "follow-up" ? "Follow-up visit" : "First visit";
   const consultationText = `${consultationType === "online" ? "Online" : "In-person"} · ${visitKindLabel} · 30 minutes`;
   // The price of the chosen consultation; before the patient's prices load, the doctor's listed price.
@@ -490,7 +490,7 @@ export default function PatientBookingFlow({
                 <span>{fee ? `${fee} · ` : ""}{step === 4 ? "Final confirmation" : `${consultationType === "online" ? "Online" : "In-person"} · 30 minutes`}</span>
                 {step === 4 ? (
                   <form className="bk-action-form" onSubmit={onConfirm}>
-                    <button className="button" type="submit" disabled={busy || !selectedSlot || !visitPurpose.trim()}>
+                    <button className="button" type="submit" disabled={busy || !selectedSlot || !visitPurpose.trim() || !pricing || pricing.prices[consultationType||"in-person"]===null}>
                       {busy ? "Confirming…" : "Confirm Appointment"}
                     </button>
                   </form>

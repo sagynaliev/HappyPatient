@@ -1,4 +1,4 @@
-import { FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, ReactNode, useEffect, useMemo, useId, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { toast } from "../lib/toast";
 import { Icon } from "./Icons";
@@ -40,18 +40,19 @@ export function isSelectableOffice(item: RefLocation, locations: RefLocation[]) 
 }
 
 export function AdminDialog({ title, description, onClose, children }: { title: string; description?: ReactNode; onClose: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
-    document.addEventListener("keydown", onKey);
-    (ref.current?.querySelector<HTMLElement>("input, select") ?? ref.current?.querySelector<HTMLElement>(".ad-dialog-actions button"))?.focus();
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const ref=useRef<HTMLDivElement>(null);const titleId=useId();const closeRef=useRef(onClose);closeRef.current=onClose;
+  useEffect(()=>{
+    const previous=document.activeElement as HTMLElement|null;const overflow=document.body.style.overflow;document.body.style.overflow='hidden';
+    const focusable=()=>Array.from(ref.current?.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex="0"]')??[]).filter(e=>e.getAttribute('aria-hidden')!=='true');
+    const onKey=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.preventDefault();closeRef.current();}if(event.key==='Tab'){const items=focusable(),first=items[0],last=items[items.length-1];if(!first)return;if(event.shiftKey&&(document.activeElement===first||document.activeElement===ref.current)){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}};
+    document.addEventListener('keydown',onKey);(ref.current?.querySelector<HTMLElement>('input,select,textarea')??focusable()[0]??ref.current)?.focus();
+    return()=>{document.removeEventListener('keydown',onKey);document.body.style.overflow=overflow;previous?.focus();};
+  },[]);
   return (
     <div className="ad-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="ad-dialog" role="dialog" aria-modal="true" aria-labelledby="ad-dialog-title" ref={ref}>
+      <div className="ad-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={ref}>
         <header className="ad-dialog-head">
-          <div><h2 id="ad-dialog-title">{title}</h2>{description && <p className="ad-muted">{description}</p>}</div>
+          <div><h2 id={titleId}>{title}</h2>{description && <p className="ad-muted">{description}</p>}</div>
           <button type="button" className="ad-icon-button" onClick={onClose} aria-label="Close"><Icon name="close" size={18} /></button>
         </header>
         {children}
@@ -111,16 +112,16 @@ export function LocationColumns({ locations, onSaved }: { locations: RefLocation
     setDialogError("");
     try {
       if (pending.mode === "add") {
-        const result = await api<{ location: RefLocation }>("/admin/reference/locations", { method: "POST", body: JSON.stringify({ name: name.trim(), kind: pending.level, parentId: pending.parent?.id ?? null }) });
+        const result = await api<{ location: RefLocation }>("/manager/reference/locations", { method: "POST", body: JSON.stringify({ name: name.trim(), kind: pending.level, parentId: pending.parent?.id ?? null }) });
         toast.success(`${name.trim()} added`);
         await onSaved();
         choose(pending.level, result.location.id);
       } else if (pending.mode === "rename") {
-        await api("/admin/reference/locations/" + encodeURIComponent(pending.item.id), { method: "PATCH", body: JSON.stringify({ name: name.trim() }) });
+        await api("/manager/reference/locations/" + encodeURIComponent(pending.item.id), { method: "PATCH", body: JSON.stringify({ name: name.trim() }) });
         toast.success("Renamed to " + name.trim());
         await onSaved();
       } else {
-        await api("/admin/reference/locations/" + encodeURIComponent(pending.item.id), { method: "PATCH", body: JSON.stringify({ active: false }) });
+        await api("/manager/reference/locations/" + encodeURIComponent(pending.item.id), { method: "PATCH", body: JSON.stringify({ active: false }) });
         toast.neutral(`${pending.item.name} deactivated`, "Patients are no longer sent there.");
         await onSaved();
       }
@@ -135,7 +136,7 @@ export function LocationColumns({ locations, onSaved }: { locations: RefLocation
   async function reactivate(item: RefLocation) {
     setMenu(null);
     try {
-      await api("/admin/reference/locations/" + encodeURIComponent(item.id), { method: "PATCH", body: JSON.stringify({ active: true }) });
+      await api("/manager/reference/locations/" + encodeURIComponent(item.id), { method: "PATCH", body: JSON.stringify({ active: true }) });
       toast.success(`${item.name} reactivated`);
       await onSaved();
     } catch (caught) {
@@ -282,7 +283,7 @@ export function DoctorOffices({ doctors, locations, onSaved }: { doctors: Office
     setBusy(true);
     setDialogError("");
     try {
-      await api("/admin/doctors/" + encodeURIComponent(editing.id) + "/location", { method: "PATCH", body: JSON.stringify({ locationId }) });
+      await api("/manager/doctors/" + encodeURIComponent(editing.id) + "/location", { method: "PATCH", body: JSON.stringify({ locationId }) });
       toast.success(locationId ? `${editing.name} moved` : `${editing.name} unassigned`);
       await onSaved();
       setEditing(null);

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const db = vi.hoisted(() => ({ scheduleSlot: { findMany: vi.fn(), updateMany: vi.fn() }, expiredAppointment: { create: vi.fn() }, notification: { create: vi.fn(), updateMany: vi.fn() }, $transaction: vi.fn() }));
+const db = vi.hoisted(() => ({ scheduleSlot: { findMany: vi.fn(), updateMany: vi.fn() }, expiredAppointment: { create: vi.fn() }, notification: { create: vi.fn(), updateMany: vi.fn(),findUnique:vi.fn() }, $transaction: vi.fn() }));
 vi.mock('./prisma', () => ({ prisma: db }));
 const sendEmail = vi.hoisted(() => vi.fn());
 vi.mock('resend', () => ({ Resend: class { emails = { send: sendEmail }; } }));
@@ -14,7 +14,10 @@ beforeEach(() => {
   db.scheduleSlot.findMany.mockImplementation(({ where }) => Promise.resolve(slot.status === where.status && slot.checkedInAt === null && slot.startAt <= where.startAt.lte ? [{ ...slot }] : []));
   db.scheduleSlot.updateMany.mockImplementation(({ where }) => { const matches = slot.status === where.status && slot.checkedInAt === null && slot.updatedAt === where.updatedAt; if (matches) slot.status = 'FREE'; return Promise.resolve({ count: matches ? 1 : 0 }); });
   db.expiredAppointment.create.mockResolvedValue({ id: 'expired' });
-  db.notification.create.mockResolvedValue({ id: 'notification' });
+  let notice:any;
+  db.notification.create.mockImplementation(async({data})=>{notice={id:'notification',...data,attempts:0};return notice;});
+  db.notification.findUnique.mockImplementation(async()=>notice);
+  db.notification.updateMany.mockImplementation(async({data})=>{Object.assign(notice,data);return {count:1};});
   sendEmail.mockResolvedValue({ error: null });
 });
 describe('unattended appointment release', () => {
@@ -40,7 +43,7 @@ describe('unattended appointment release', () => {
   });
   it('sends one email after saving the in-app notice and links to Past', async () => {
     await Promise.all([releaseUnattendedSlots(now), releaseUnattendedSlots(now)]);
-    expect(db.notification.create).toHaveBeenCalledWith({ data: expect.objectContaining({ channel: 'in-app' }) });
+    expect(db.notification.create).toHaveBeenCalledWith({ data:expect.objectContaining({channel:'email',status:'PENDING',deliveryPayload:expect.objectContaining({email:'patient@example.test'})}) });
     expect(sendEmail).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       from: 'clinic@example.test',
       to: 'patient@example.test',
@@ -56,7 +59,7 @@ describe('unattended appointment release', () => {
     sendEmail.mockResolvedValue({ error: { message: 'rejected' } });
     expect(await releaseUnattendedSlots(now)).toEqual({ count: 1 });
     expect(db.notification.create).toHaveBeenCalledTimes(1);
-    expect(db.notification.updateMany).not.toHaveBeenCalled();
+    expect(db.notification.updateMany).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({status:'FAILED',nextAttemptAt:expect.any(Date)})}));
   });
   it('sends no message when nothing was released', async () => { await releaseUnattendedSlots(new Date(now.getTime() - 1000)); expect(db.notification.create).not.toHaveBeenCalled(); });
 });

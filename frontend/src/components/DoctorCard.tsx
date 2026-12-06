@@ -120,9 +120,9 @@ export default function DoctorCard({ doctor, canBook, checkingAccess, role, quer
         </span>
       </div>
 
-      {doctor.consultationFee > 0 && (
+      {doctor.consultationFee !== null ? (
         <p className="fd-price">{priceFormatter.format(doctor.consultationFee)} KZT <span>/ consultation</span></p>
-      )}
+      ) : <p className="fd-price">Price unavailable</p>}
 
       <p className="fd-next-slot">
         {nextLabel ? `Next: ${nextLabel.day} · ${nextLabel.time} · UTC+5` : "No free time slots yet"}

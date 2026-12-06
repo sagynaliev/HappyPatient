@@ -4,9 +4,9 @@ export const appointmentTime = (value: Date) => new Intl.DateTimeFormat('en-GB',
 export type PatientEmailEvent = 'BOOKED' | 'CANCELLED' | 'DOCTOR_CANCELLED' | 'CHECKED_IN';
 export type AppointmentEmailData = { doctor: string; reference: string; slotId?: string; startAt: Date; endAt?: Date; office?: string | null; frontendUrl?: string; reason?: string };
 const copy = {
-  BOOKED: { subject: 'Appointment Confirmed | Happy Patient', title: 'Your appointment is confirmed', message: 'Your visit is booked. We look forward to seeing you.', status: 'Confirmed', tone: 'success', steps: [
+  BOOKED: { subject:'Appointment Booked | Happy Patient',title:'Your appointment is booked',message:'Your time is reserved. Confirm your arrival on the day of your visit.',status:'Booked', tone: 'success', steps: [
     { title: 'Arrive 10 minutes early', text: 'Bring your ID card so the front desk can find you by IIN.' },
-    { title: 'Check in at the front desk', text: 'Check-in opens 30 minutes before your visit.' },
+    {title:'Confirm your arrival',text:'Check in through the app or at reception, from 30 minutes before your visit.'},
     { title: 'Get your receipt', text: 'After check-in you can download or print it in Happy Patient.' },
   ] },
   CANCELLED: { subject: 'Appointment Cancelled | Happy Patient', title: 'Your appointment is cancelled', message: 'Your cancellation is confirmed. The details below are for your records.', status: 'Cancelled by patient', tone: 'danger', steps: [
@@ -55,7 +55,7 @@ export function reminderEmail(data: AppointmentEmailData) {
       action,
       steps: [
         { title: 'Arrive 10 minutes early', text: 'Bring your ID card so the front desk can find you by IIN.' },
-        { title: 'Check in at the front desk', text: 'Check-in opens 30 minutes before your visit.' },
+        {title:'Confirm your arrival',text:'Check in through the app or at reception, from 30 minutes before your visit.'},
         { title: 'Plans changed?', text: 'Cancel or change the booking in Happy Patient so the time goes to another patient.' },
       ],
     }),

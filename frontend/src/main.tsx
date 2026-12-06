@@ -4,7 +4,6 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import { Toaster } from "./components/Toaster";
-import { DemoTimeBadge } from "./components/DemoTimeBadge";
 import { syncAppClock } from "./lib/appClock";
 import { Layout } from "./components/Layout";
 import { ProtectedRoute } from "./components/RouteGuards";
@@ -20,7 +19,9 @@ const AdminUsersPage = lazy(() => import("./pages/AdminUsersPage"));
 const AdminDoctorsPage = lazy(() => import("./pages/AdminDoctorsPage"));
 const AdminAppointmentsPage = lazy(() => import("./pages/AdminAppointmentsPage"));
 const AdminOperationsPage = lazy(() => import("./pages/AdminOperationsPage"));
-const AdminTimePage = lazy(() => import("./pages/AdminTimePage"));
+const DoctorRegistrationPage = lazy(() => import("./pages/DoctorRegistrationPage"));
+const DoctorApplicationPage = lazy(() => import("./pages/DoctorApplicationPage"));
+const DoctorPracticePage = lazy(() => import("./pages/DoctorPracticePage"));
 const Schedule = lazy(() => import("./pages/Schedule"));
 const DoctorProfilePage = lazy(() => import("./pages/DoctorProfilePage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
@@ -44,16 +45,17 @@ void syncAppClock().finally(() => createRoot(document.getElementById("root")!).r
     <BrowserRouter>
       <AuthProvider>
         <Toaster />
-        <DemoTimeBadge />
         <Layout>
           {/* Each role's screens load on demand, so the first visit downloads only the public pages. */}
           <Suspense fallback={<p className="skeleton" role="status">Loading…</p>}>
           <Routes>
             <Route path="/" element={<Home />} />
+            <Route path="/admin/*" element={<Navigate to="/manager" replace/>}/>
             <Route path="/search" element={<Search />} />
             <Route path="/doctors/:doctorId" element={<DoctorProfilePage />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
+            <Route path="/register/doctor" element={<DoctorRegistrationPage />} />
             <Route path="/forgot-password" element={<Forgot />} />
             <Route path="/reset-password" element={<Reset />} />
             <Route element={<ProtectedRoute />}>
@@ -63,18 +65,16 @@ void syncAppClock().finally(() => createRoot(document.getElementById("root")!).r
                 <Route path="/appointments" element={<PatientAppointments />} />
                 <Route path="/medical-history" element={<MedicalHistoryPage />} />
               </Route>
-              <Route element={<ProtectedRoute roles={["ADMIN"]} />}>
-              <Route path="/admin" element={<AdminLayout />}>
+              <Route element={<ProtectedRoute roles={["MANAGER"]} />}>
+              <Route path="/manager" element={<AdminLayout />}>
                 <Route index element={<AdminDashboard />} />
                 <Route path="dashboard" element={<AdminDashboard />} />
                 <Route path="users" element={<AdminUsersPage />} />
                 <Route path="doctors" element={<AdminDoctorsPage />} />
                 <Route path="appointments" element={<AdminAppointmentsPage />} />
-                <Route path="reports" element={<Navigate to="/admin/statistics" replace />} />
+                <Route path="reports" element={<Navigate to="/manager/statistics" replace />} />
                 <Route path="pricing" element={<AdminOperationsPage view="pricing" />} />
                 <Route path="statistics" element={<AdminOperationsPage view="statistics" />} />
-                <Route path="integrity" element={<AdminOperationsPage view="integrity" />} />
-                <Route path="time" element={<AdminTimePage />} />
                 <Route path="reference-data" element={<AdminOperationsPage view="reference" />} />
               </Route>
             </Route>
@@ -87,13 +87,15 @@ void syncAppClock().finally(() => createRoot(document.getElementById("root")!).r
               />
             </Route>
             <Route element={<ProtectedRoute roles={["DOCTOR"]} />}>
+              <Route path="/doctor/application" element={<DoctorApplicationPage/>}/>
+              <Route path="/doctor/practice" element={<DoctorPracticePage/>}/>
               <Route path="/doctor/dashboard" element={<DoctorDashboard />} />
               <Route path="/doctor/schedule" element={<DoctorSchedulePage />} />
               <Route path="/doctor/visits" element={<DoctorVisitsPage />} />
               <Route path="/doctor/visits/:slotId" element={<DoctorVisitPage />} />
               <Route path="/doctor/appointments" element={<LegacyDoctorAppointments />} />
             </Route>
-            <Route element={<ProtectedRoute roles={["FRONT_DESK", "ADMIN"]} />}>
+            <Route element={<ProtectedRoute roles={["FRONT_DESK", "MANAGER"]} />}>
               <Route path="/front-desk" element={<FrontDeskPage />} />
               <Route path="/front-desk/walk-in" element={<FrontDeskPage view="walk-in" />} />
             </Route>

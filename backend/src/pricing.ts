@@ -6,7 +6,7 @@ export type ConsultationChannel=typeof CONSULTATION_CHANNELS[number];
 export type VisitKind=typeof VISIT_KINDS[number];
 /** A booking's consultation type, stored on the visit: "in-person:first", "online:follow-up", … */
 export const consultationKey=(channel:ConsultationChannel,visitKind:VisitKind)=>`${channel}:${visitKind}`;
-/** Rule types an administrator can price: one part ("online", "follow-up") or both ("online:follow-up"). */
+/** Rule types an manager can price: one part ("online", "follow-up") or both ("online:follow-up"). */
 export const RULE_CONSULTATION_TYPES=[...CONSULTATION_CHANNELS,...VISIT_KINDS,...CONSULTATION_CHANNELS.flatMap(channel=>VISIT_KINDS.map(kind=>consultationKey(channel,kind)))];
 const typeParts=(type?:string|null)=>type?type.split(':').map(part=>part.trim()).filter(Boolean):[];
 /** A rule's type applies when every part of it is part of the booking's type; a rule without a type applies to all. */
@@ -21,10 +21,10 @@ export function resolvePricingRule(rules:PricingRule[],kind:PricingRule['kind'],
   return eligible.sort((a,b)=>specificity(b)-specificity(a)||b.effectiveFrom.getTime()-a.effectiveFrom.getTime())[0];
 }
 export function calculateParkingCost(durationMinutes:number,rule:Pick<PricingRule,'freeMinutes'|'rounding'|'ratePerHourKzt'|'dailyCapKzt'>){const minutes=Math.max(0,durationMinutes-rule.freeMinutes);const amount=Math.round((rule.rounding==='per_started_hour'?Math.ceil(minutes/60):minutes/60)*(rule.ratePerHourKzt??0));return rule.dailyCapKzt===null?amount:Math.min(amount,rule.dailyCapKzt);}
-export type VisitCostLine={kind:'consultation'|'treatment';label:string;amountKzt:number;ruleId?:string};
-export function calculateVisitCost(consultationFee:number,rule?:Pick<PricingRule,'id'|'amountKzt'>,treatments:Array<{label:string;amountKzt:number;ruleId?:string}>=[]){
-  const appliesRule=Boolean(rule&&rule.amountKzt>0);
+export type VisitCostLine={kind:'consultation'|'treatment';label:string;amountKzt:number|null;ruleId?:string};
+export function calculateVisitCost(consultationFee:number|null,rule?:Pick<PricingRule,'id'|'amountKzt'>,treatments:Array<{label:string;amountKzt:number;ruleId?:string}>=[]){
+  const appliesRule=Boolean(rule);
   const consultationKzt=appliesRule?rule!.amountKzt:consultationFee;
   const lines:VisitCostLine[]=[{kind:'consultation',label:'Consultation fee',amountKzt:consultationKzt,...(appliesRule?{ruleId:rule!.id}:{})},...treatments.map(item=>({kind:'treatment' as const,...item}))];
-  return {consultationKzt,lines,totalKzt:lines.reduce((sum,line)=>sum+line.amountKzt,0),ruleIds:lines.flatMap(line=>line.ruleId?[line.ruleId]:[])};
+  return {consultationKzt,lines,totalKzt:consultationKzt===null?null:lines.reduce((sum,line)=>sum+(line.amountKzt??0),0),ruleIds:lines.flatMap(line=>line.ruleId?[line.ruleId]:[])};
 }

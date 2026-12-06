@@ -1,119 +1,29 @@
-import { useEffect, useState } from "react";
-import { AdminDoctorRecord, authApi } from "../lib/api";
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AdminDoctorRecord, authApi } from '../lib/api';
+import { Icon } from '../components/Icons';
+import { AdminDialog } from '../components/ReferenceLocations';
+import { QualificationPreview } from '../components/QualificationPreview';
+import { toast } from '../lib/toast';
 
+const labels={PENDING:'Pending review',APPROVED:'Approved',REJECTED:'Needs update'};
 export default function AdminDoctorsPage() {
-  const [doctors, setDoctors] = useState<AdminDoctorRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-
-  useEffect(() => {
-    void (async () => {
-      try {
-        const result = await authApi.adminDoctors();
-        setDoctors(result.doctors);
-        if (result.doctors[0]) setSelectedId(result.doctors[0].id);
-      } catch (caught) {
-        setError(caught instanceof Error ? caught.message : "Unable to load doctor verification queue.");
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, []);
-
-  const selectedDoctor = doctors.find((doctor) => doctor.id === selectedId) ?? doctors[0] ?? null;
-
-  async function decision(action: "approve" | "reject") {
-    if (!selectedDoctor) return;
-    try {
-      if (action === "approve") {
-        await authApi.adminApproveDoctor(selectedDoctor.id, "Document matches the submitted identity and specialty.");
-      } else {
-        await authApi.adminRejectDoctor(selectedDoctor.id, "Please provide a valid professional license. The submitted document has expired.");
-      }
-      setDoctors((current) => current.map((doctor) => doctor.id === selectedDoctor.id ? ({ ...doctor, status: action === "approve" ? "verified" : "rejected" }) : doctor));
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to update verification status.");
-    }
-  }
-
-  return (
-    <div className="admin-page">
-      <header className="admin-header-panel">
-        <div>
-          <p className="admin-eyebrow">Doctor review</p>
-          <h1>Doctors</h1>
-        </div>
-      </header>
-
-      <section className="admin-two-column admin-approval-layout">
-        <div className="admin-panel admin-table-panel">
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Specialty</th>
-                <th>Status</th>
-                <th>Office</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan={4}>Loading doctor queue…</td></tr>
-              ) : error ? (
-                <tr><td colSpan={4}>{error}</td></tr>
-              ) : doctors.length === 0 ? (
-                <tr><td colSpan={4}>No doctor applications found.</td></tr>
-              ) : (
-                doctors.map((doctor) => (
-                  <tr key={doctor.id} onClick={() => setSelectedId(doctor.id)} className={selectedDoctor?.id === doctor.id ? "is-selected" : ""}>
-                    <td>{doctor.name}</td>
-                    <td>{doctor.specialty}</td>
-                    <td><span className={`admin-status ${doctor.status === "verified" ? "admin-status-active" : doctor.status === "rejected" ? "admin-status-danger" : "admin-status-pending"}`}>{doctor.status}</span></td>
-                    <td>{doctor.office ?? "Not set"}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <aside className="admin-panel admin-inspector">
-          {selectedDoctor ? (
-            <>
-              <div className="admin-panel-header">
-                <h2>Verification review</h2>
-              </div>
-              <div className="admin-doctor-meta">
-                <h3>{selectedDoctor.name}</h3>
-                <p>{selectedDoctor.specialty} · {selectedDoctor.office || "Almaty"}</p>
-                <small>License KZ-MDR-DEMO-0241 · expires 31 Dec 2027</small>
-              </div>
-
-              <div className="admin-doc-card">
-                <strong>Professional license.pdf</strong>
-                <button className="admin-link-button" type="button">Open document preview</button>
-              </div>
-
-              <div className="admin-checklist">
-                <label><input type="checkbox" checked readOnly /> Identity matches verification request</label>
-                <label><input type="checkbox" checked readOnly /> License and specialty validated</label>
-              </div>
-
-              <label className="admin-field admin-field-wide">
-                <span>Internal decision note</span>
-                <textarea readOnly value="Document matches the submitted identity and specialty." />
-              </label>
-
-              <div className="admin-action-row admin-action-row-spread">
-                <button className="admin-primary-button" type="button" onClick={() => void decision("approve")}>Approve</button>
-                <button className="admin-danger-button" type="button" onClick={() => void decision("reject")}>Reject</button>
-                <button className="admin-secondary-button" type="button">Request Info</button>
-              </div>
-            </>
-          ) : <p className="admin-muted">Select a doctor record.</p>}
-        </aside>
-      </section>
-    </div>
-  );
+  const [doctors,setDoctors]=useState<AdminDoctorRecord[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');const [selectedId,setSelectedId]=useState<string|null>(null);
+  const [tab,setTab]=useState<'PENDING'|'APPROVED'|'REJECTED'|'all'>('PENDING');const [search,setSearch]=useState('');const [preview,setPreview]=useState(false);
+  const [decision,setDecision]=useState<'approve'|'reject'|null>(null);const [reason,setReason]=useState('');const [reviewed,setReviewed]=useState(false);const [saving,setSaving]=useState(false);const [decisionError,setDecisionError]=useState('');
+  const load=useCallback(async()=>{setError('');try{setDoctors((await authApi.adminDoctors()).doctors);}catch(e){setError(e instanceof Error?e.message:'Could not load doctor applications.');}finally{setLoading(false);}},[]);
+  useEffect(()=>{void load();},[load]);
+  const visible=useMemo(()=>doctors.filter(d=>(tab==='all'||d.status===tab)&&[d.name,d.email,d.specialty].some(v=>v.toLowerCase().includes(search.toLowerCase()))),[doctors,tab,search]);
+  const doctor=visible.find(d=>d.id===selectedId)??visible[0]??null;
+  function openDecision(action:'approve'|'reject'){setDecision(action);setReason('');setReviewed(false);setDecisionError('');}
+  async function saveDecision(){if(!doctor?.application||!decision)return;if(decision==='approve'&&!reviewed){setDecisionError('Confirm that you reviewed the document before approving.');return;}if(decision==='reject'&&reason.trim().length<10){setDecisionError('Explain what needs to be corrected in at least 10 characters.');return;}setSaving(true);setDecisionError('');try{if(decision==='approve')await authApi.adminApproveDoctor(doctor.id,doctor.application.version);else await authApi.adminRejectDoctor(doctor.id,doctor.application.version,reason);setDecision(null);toast.success(decision==='approve'?'Doctor approved':'Feedback sent','The doctor will be notified of your decision.');await load();}catch(e){setDecisionError(e instanceof Error?e.message:'The decision could not be saved.');}finally{setSaving(false);}}
+  return <div className="admin-page ob-manager-review"><header className="ob-page-head"><div><p className="ob-eyebrow">Clinical team</p><h1>Doctors & applications</h1><p className="ob-muted">Review qualifications and help doctors get ready to see patients.</p></div><button className="ob-button secondary" onClick={()=>void load()}><Icon name="refresh" size={17}/> Refresh</button></header>
+    <div className="ob-review-toolbar"><div className="ob-tabs" role="group" aria-label="Application status">{(['PENDING','APPROVED','REJECTED','all'] as const).map(value=><button key={value} aria-pressed={tab===value} onClick={()=>{setTab(value);setSelectedId(null);}}>{value==='all'?'All doctors':labels[value]}<span>{doctors.filter(d=>value==='all'||d.status===value).length}</span></button>)}</div><label className="ob-search"><Icon name="search" size={18}/><input aria-label="Search doctors" placeholder="Search name, email or specialty" value={search} onChange={e=>setSearch(e.target.value)}/></label></div>
+    {error&&<div className="ob-alert" role="alert"><span>{error}</span><button onClick={()=>void load()}>Retry</button></div>}
+    <div className="ob-review-layout"><section className="ob-card ob-review-list" aria-label="Doctor applications">{loading?<p role="status">Loading doctors…</p>:!visible.length?<div className="ob-empty"><Icon name={search?'search':'check'} size={30}/><h2>{search?'No matching doctors':tab==='PENDING'?'You’re all caught up':'No doctors in this view'}</h2><p>{search?'Try another name or specialty.':'Doctor applications will appear here when they are submitted.'}</p>{search&&<button className="ob-button secondary" onClick={()=>setSearch('')}>Clear search</button>}</div>:visible.map(d=><button key={d.id} type="button" className={'ob-doctor-row'+(doctor?.id===d.id?' is-selected':'')} onClick={()=>{setSelectedId(d.id);if(window.innerWidth<1050)requestAnimationFrame(()=>document.querySelector('.ob-review-inspector')?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'}));}} aria-pressed={doctor?.id===d.id}><span className="ob-person-avatar">{d.name.replace(/^Dr\.\s*/,'').split(' ').slice(0,2).map(s=>s[0]).join('')}</span><span><strong>{d.name}</strong><span>{d.specialty}</span><small>{d.application?'Submitted '+new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'Asia/Almaty'}).format(new Date(d.application.submittedAt)):d.office||'Practice not set'}</small></span><span className={'ob-pill is-'+d.status.toLowerCase()}>{labels[d.status]}</span></button>)}</section>
+    <aside className="ob-card ob-review-inspector">{doctor?<><div className="ob-inspector-top"><span className={'ob-pill is-'+doctor.status.toLowerCase()}>{labels[doctor.status]}</span><h2>{doctor.name}</h2><p className="ob-muted">{doctor.specialty}</p><a href={'mailto:'+doctor.email}>{doctor.email}</a></div><dl className="ob-review"><div><dt>Practice</dt><dd>{doctor.office||'The doctor will set this up after approval'}</dd></div><div><dt>Qualification</dt><dd>{doctor.application?.documentName??'Established doctor account'}</dd></div>{doctor.application&&<div><dt>Application</dt><dd>Version {doctor.application.version}</dd></div>}</dl>{doctor.application?<button className="ob-document-link" onClick={()=>setPreview(true)}><Icon name="file" size={23}/><span><strong>Review qualification document</strong><small>{doctor.application.documentName} · {(doctor.application.documentSize/1024).toFixed(0)} KB</small></span><Icon name="arrow-right" size={18}/></button>:<p className="ob-help">This existing doctor profile was preserved when verification was introduced.</p>}
+      {doctor.status==='REJECTED'&&<div className="ob-feedback"><strong>Feedback shared with doctor</strong><p>{doctor.application?.rejectionReason}</p></div>}
+      {doctor.status==='PENDING'&&doctor.application&&<div className="ob-decision-area"><p>Check that the document belongs to this doctor and supports the selected specialty.</p><div className="ob-actions"><button className="ob-button secondary" onClick={()=>openDecision('reject')}>Request an update</button><button className="ob-button" onClick={()=>openDecision('approve')}><Icon name="check" size={17}/> Approve doctor</button></div></div>}</>:<div className="ob-empty"><Icon name="file" size={28}/><p>Select a doctor to review their application.</p></div>}</aside></div>
+    {preview&&doctor?.application&&<QualificationPreview path={`/manager/doctors/${doctor.id}/document`} name={doctor.application.documentName} type={doctor.application.documentType} onClose={()=>setPreview(false)}/>}
+    {decision&&doctor&&<AdminDialog title={decision==='approve'?'Approve '+doctor.name+'?':'Request an application update'} description={decision==='approve'?'The doctor will be able to publish availability and accept patients.':'Your feedback will be visible to the doctor so they can correct and resubmit the application.'} onClose={()=>{if(!saving)setDecision(null);}}><div className="ob-decision-form">{decisionError&&<p className="ob-error" role="alert">{decisionError}</p>}{decision==='approve'?<label className="ob-check"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/><span>I reviewed the qualification document and confirmed the applicant’s identity and specialty.</span></label>:<label className="ob-field"><span>What needs to be corrected?</span><textarea rows={4} value={reason} onChange={e=>setReason(e.target.value)} minLength={10} maxLength={1000} placeholder="Explain what is missing or unclear and which document the doctor should submit."/><small>{reason.length}/1000 characters</small></label>}</div><div className="ad-dialog-actions"><button className="ob-button secondary" onClick={()=>setDecision(null)} disabled={saving}>Cancel</button><button className="ob-button" onClick={()=>void saveDecision()} disabled={saving}>{saving?'Saving decision…':decision==='approve'?'Confirm approval':'Send feedback'}</button></div></AdminDialog>}
+  </div>;
 }
