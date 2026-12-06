@@ -3,8 +3,9 @@ import { createPortal } from "react-dom";
 import { useParams } from "react-router-dom";
 import { authApi, consultationLabel, DoctorProfile, ScheduleSlot } from "../lib/api";
 import { clock, formatInClinic } from "../lib/almaty";
-import { toast } from "../lib/toast";
 import { Icon } from "../components/Icons";
+import { ActionFeedback } from "../components/ActionFeedback";
+import { BreadcrumbLabel } from "../lib/breadcrumbStore";
 import { patientName, slotKind } from "./DoctorSchedulePage";
 import MedicalHistory, { MedicalEntry, MedicalNoteForm } from "../components/MedicalHistory";
 import { AddTreatmentDialog, TreatmentTimelineBlock, useVisitTreatments } from "../components/VisitTreatments";
@@ -29,6 +30,8 @@ export default function DoctorVisitPage() {
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [visitFeedback, setVisitFeedback] = useState<{variant:"success"|"error";message:string}|null>(null);
+  const [noteFeedback, setNoteFeedback] = useState("");
   const [notesTab, setNotesTab] = useState<"visit" | "earlier">("visit");
   const [earlierVisit, setEarlierVisit] = useState<string>("all");
   const [highlightId, setHighlightId] = useState<string>();
@@ -59,19 +62,21 @@ export default function DoctorVisitPage() {
   }, [slotId]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { setVisitFeedback(null); setNoteFeedback(""); }, [slotId]);
 
   async function cancelVisit(event: FormEvent) {
     event.preventDefault();
     if (!slot || reason.trim().length < 3) return;
     setBusy(true);
+    setVisitFeedback(null);
     try {
       await authApi.updateSlot(slot.id, { status: "FREE", releaseBooking: true, cancellationReason: reason.trim() });
-      toast.error("Visit cancelled", "The patient was told why and the time is free again.");
+      setVisitFeedback({variant:"success",message:`Visit ${reference(slot.id)} cancelled. The patient was told why and the time is free again.`});
       setCancelling(false);
       setReason("");
       await load();
     } catch (caught) {
-      toast.error("Visit not cancelled", caught instanceof Error ? caught.message : undefined);
+      setVisitFeedback({variant:"error",message:caught instanceof Error ? caught.message : "Visit could not be cancelled."});
     } finally {
       setBusy(false);
     }
@@ -107,6 +112,7 @@ export default function DoctorVisitPage() {
 
   return (
     <div className="dw-page dw-visit-page">
+      <BreadcrumbLabel id="patientVisit" label={slot.patient ? `${patientName(slot)} · ${reference(slot.id)}` : `Visit · ${reference(slot.id)}`} />
       <header className="dw-card dw-visit-header">
         <div className="dw-visit-top">
           <span className="dw-avatar is-large" aria-hidden="true">{initials}</span>
@@ -117,7 +123,7 @@ export default function DoctorVisitPage() {
           </div>
         <div className="dw-visit-actions">
           <span className={`dw-pill is-${kind}`}>{statusText[kind]}</span>
-          {canCancel && !cancelling && <button type="button" className="dw-mini is-danger" onClick={() => setCancelling(true)}>Cancel visit</button>}
+          {canCancel && !cancelling && <button type="button" className="dw-mini is-danger" onClick={() => {setVisitFeedback(null);setCancelling(true);}}>Cancel visit</button>}
         </div>
         </div>
         <div className="dw-visit-info">
@@ -142,13 +148,14 @@ export default function DoctorVisitPage() {
         {cancelling && (
           <form className="dw-cancel" onSubmit={cancelVisit}>
             <label htmlFor="dw-cancel-reason">Why are you cancelling? The patient will see this.</label>
-            <textarea id="dw-cancel-reason" value={reason} onChange={(event) => setReason(event.target.value)} minLength={3} maxLength={300} rows={2} required disabled={busy} />
+            <textarea id="dw-cancel-reason" value={reason} onChange={(event) => {setReason(event.target.value);if(visitFeedback?.variant==="error")setVisitFeedback(null);}} minLength={3} maxLength={300} rows={2} required disabled={busy} />
             <div className="dw-cancel-actions">
               <button type="submit" className="dw-button is-danger" disabled={busy || reason.trim().length < 3}>{busy ? "Cancelling…" : "Cancel visit"}</button>
-              <button type="button" className="dw-mini" onClick={() => { setCancelling(false); setReason(""); }} disabled={busy}>Keep visit</button>
+              <button type="button" className="dw-mini" onClick={() => { setCancelling(false); setReason(""); setVisitFeedback(null); }} disabled={busy}>Keep visit</button>
             </div>
           </form>
         )}
+        {visitFeedback&&<ActionFeedback variant={visitFeedback.variant}>{visitFeedback.message}</ActionFeedback>}
       </header>
 
       <div className="dw-visit-work">
@@ -169,11 +176,12 @@ export default function DoctorVisitPage() {
                 </label>
               )}
             </div>
+            {noteFeedback&&<ActionFeedback>{noteFeedback}</ActionFeedback>}
             {notesTab === "visit" && notesHint && <p className="dw-notice"><Icon name="info" size={18} /> {notesHint}</p>}
             {notesTab === "earlier" && <p className="dw-notice"><Icon name="info" size={18} /> Read-only. {earlierVisit === "all" ? "All records from earlier visits, including other doctors’ notes." : "Notes written during the selected visit."}</p>}
             <Suspense fallback={<p className="dw-muted" role="status">Loading medical history…</p>}>
               {notesTab === "visit"
-                ? <MedicalHistory key={`visit-${slot.id}`} compact onAddNote={canWriteNotes ? () => setComposerOpen(true) : undefined} onAddTreatment={treatmentsOn && treatments.editable ? () => { setTreatmentRefresh(value => value + 1); setTreatmentOpen(true); } : undefined} treatments={treatmentsOn && treatments.loaded ? <TreatmentTimelineBlock items={treatments.added} editable={treatments.editable} busy={treatments.busy} onRemove={(item) => void treatments.remove(item)} /> : undefined} treatmentCount={treatments.added.length} onEditEntry={canWriteNotes ? setEditing : undefined} highlightLabel={highlightLabel} patientId={slot.patient.id} scope={{ only: slot.id }} refreshKey={refresh} highlightId={highlightId} emptyText={{ title: "No notes for this visit yet", body: canWriteNotes ? "Use Add note to record tests, anamnesis or a conclusion." : "Notes written during this visit will appear here." }} />
+                ? <MedicalHistory key={`visit-${slot.id}`} compact onAddNote={canWriteNotes ? () => {setNoteFeedback("");setComposerOpen(true);} : undefined} onAddTreatment={treatmentsOn && treatments.editable ? () => { setTreatmentRefresh(value => value + 1); setTreatmentOpen(true); } : undefined} treatments={treatmentsOn && treatments.loaded ? <TreatmentTimelineBlock items={treatments.added} editable={treatments.editable} busy={treatments.busy} feedback={treatments.feedback} onRemove={(item) => void treatments.remove(item)} /> : undefined} treatmentCount={treatments.added.length} onEditEntry={canWriteNotes ? (entry)=>{setNoteFeedback("");setEditing(entry);} : undefined} highlightLabel={highlightLabel} patientId={slot.patient.id} scope={{ only: slot.id }} refreshKey={refresh} highlightId={highlightId} emptyText={{ title: "No notes for this visit yet", body: canWriteNotes ? "Use Add note to record tests, anamnesis or a conclusion." : "Notes written during this visit will appear here." }} />
                 : <MedicalHistory key={`earlier-${earlierVisit}`} compact patientId={slot.patient.id} scope={earlierVisit === "all" ? { except: slot.id } : { only: earlierVisit }} emptyText={{ title: "No earlier records", body: earlierVisit === "all" ? "This patient has no notes from earlier visits." : "No notes were written during that visit." }} />}
             </Suspense>
           </> : (
@@ -204,13 +212,13 @@ export default function DoctorVisitPage() {
               setHighlightLabel("Just added");
               setHighlightId(entry.id);
               setRefresh((value) => value + 1);
-              toast.success("Medical note saved", "It is highlighted in the timeline.");
+              setNoteFeedback(`Medical note “${entry.title}” saved and highlighted in This visit.`);
             }}
           />
         </NoteDialog>
       )}
       {treatmentOpen && (
-        <AddTreatmentDialog available={treatments.available} loading={!treatments.loaded} error={treatments.error} specialty={doctor?.category.name} busy={treatments.busy} onAdd={treatments.add} onClose={() => setTreatmentOpen(false)} />
+        <AddTreatmentDialog available={treatments.available} loading={!treatments.loaded} error={treatments.error} feedback={treatments.feedback} specialty={doctor?.category.name} busy={treatments.busy} onAdd={treatments.add} onClose={() => setTreatmentOpen(false)} />
       )}
       {editing && slot.patient && (
         <NoteDialog
@@ -229,7 +237,7 @@ export default function DoctorVisitPage() {
               setHighlightLabel("Updated");
               setHighlightId(entry.id);
               setRefresh((value) => value + 1);
-              toast.success("Note updated", "The change is highlighted in the timeline.");
+              setNoteFeedback(`Medical note “${entry.title}” updated and highlighted in the timeline.`);
             }}
           />
         </NoteDialog>

@@ -24,6 +24,8 @@ export default function AdminAppointmentsPage() {
   const [status, setStatus] = useState<"all" | "Booked" | "Checked in">("all");
   const [when, setWhen] = useState<"all" | "upcoming" | "past">("all");
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "date", dir: "asc" });
+  const [page,setPage]=useState(1);
+  const pageSize=12;
 
   const load=useCallback(async()=>{setLoading(true);setError('');try{const query=new URLSearchParams({...from?{from}:{},...to?{to}:{},...doctorId?{doctorId}:{},...status!=='all'?{status:status==='Booked'?'BOOKED':'OCCUPIED'}:{}});const r=await authApi.adminAppointments(query.toString());setAppointments(r.appointments);}catch(e){setError(e instanceof Error?e.message:'Could not load appointments.');}finally{setLoading(false);}},[from,to,doctorId,status]);
   useEffect(()=>{void load();},[load]);
@@ -41,6 +43,11 @@ export default function AdminAppointmentsPage() {
         return sort.dir === "asc" ? result : -result;
       });
   }, [appointments, search, status, when, sort]);
+  const pageCount=Math.max(1,Math.ceil(visible.length/pageSize));
+  const currentPage=Math.min(page,pageCount);
+  const visiblePage=visible.slice((currentPage-1)*pageSize,currentPage*pageSize);
+  useEffect(()=>{setPage(1);},[search,status,when,doctorId,from,to,sort]);
+  useEffect(()=>{if(page>pageCount)setPage(pageCount);},[page,pageCount]);
 
   const toggleSort = (key: SortKey) => setSort((current) => ({ key, dir: current.key === key && current.dir === "asc" ? "desc" : "asc" }));
   const filtered = Boolean(search.trim()) || status !== "all" || when !== "all";
@@ -86,7 +93,7 @@ export default function AdminAppointmentsPage() {
             ) : visible.length === 0 ? (
               <tr><td colSpan={7}>No appointments match these filters.</td></tr>
             ) : (
-              visible.map((item) => (
+              visiblePage.map((item) => (
                 <tr key={item.id}>
                   <td><strong>{item.patient}</strong><small>{item.reference}</small></td>
                   <td>{item.doctor}</td>
@@ -99,6 +106,7 @@ export default function AdminAppointmentsPage() {
             )}
           </tbody>
         </table></div>
+        {!loading&&!error&&visible.length>0&&<nav className="hp-pagination" aria-label="Appointment pages"><span>{(currentPage-1)*pageSize+1}–{Math.min(currentPage*pageSize,visible.length)} of {visible.length}</span><div><button type="button" className="ad-mini" disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}>Previous</button><span>Page {currentPage} of {pageCount}</span><button type="button" className="ad-mini" disabled={currentPage===pageCount} onClick={()=>setPage(currentPage+1)}>Next</button></div></nav>}
       </section>
     </div>
   );

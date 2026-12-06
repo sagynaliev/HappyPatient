@@ -8,7 +8,10 @@ vi.mock("../context/AuthContext", () => ({
   useAuth: () => ({ user: { id: "doctor-user", role: "DOCTOR", firstName: "Alex", lastName: "Doctor", email: "alex@example.test" } }),
 }));
 vi.mock("../lib/api", () => ({ authApi: { doctorProfile: vi.fn(), getSchedule: vi.fn() } }));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("provider dashboard", () => {
   beforeEach(() => {
@@ -34,8 +37,10 @@ describe("provider dashboard", () => {
     expect(authApi.getSchedule).toHaveBeenCalledWith("doctor-1");
   });
   it("shows at most three of today's patients and links to the rest", async () => {
-    const future = (hour: number) => new Date(Date.now() + hour * 3600e3).toISOString();
-    vi.mocked(authApi.getSchedule).mockResolvedValue({ doctor: { id: "doctor-1", office: "Clinic A", category: { name: "Dentistry" } }, slots: [1, 2, 3, 4, 5].map((n) => ({ id: `v${n}`, startAt: future(n / 10), endAt: future(n / 10 + 0.05), status: "BOOKED" as const, visitPurpose: "Visit", patient: { id: `p${n}`, firstName: "Pat", lastName: `${n}` } })) });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-06T18:55:00.000Z"));
+    const sameClinicDay = (minutesAfterFiveUtc: number) => new Date(Date.UTC(2026, 11, 6, 5, minutesAfterFiveUtc)).toISOString();
+    vi.mocked(authApi.getSchedule).mockResolvedValue({ doctor: { id: "doctor-1", office: "Clinic A", category: { name: "Dentistry" } }, slots: [1, 2, 3, 4, 5].map((n) => ({ id: `v${n}`, startAt: sameClinicDay(n * 6), endAt: sameClinicDay(n * 6 + 3), status: "BOOKED" as const, visitPurpose: "Visit", patient: { id: `p${n}`, firstName: "Pat", lastName: `${n}` } })) });
     render(<MemoryRouter><DoctorDashboard /></MemoryRouter>);
     await screen.findAllByText(/Pat \d/);
     const list = document.querySelector(".dw-agenda")!;
