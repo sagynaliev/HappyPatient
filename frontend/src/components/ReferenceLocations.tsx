@@ -1,6 +1,7 @@
 import { FormEvent, ReactNode, useEffect, useMemo, useId, useRef, useState } from "react";
 import { api } from "../lib/api";
-import { toast } from "../lib/toast";
+import { ActionFeedback } from "./ActionFeedback";
+import { SearchableSelect } from "./SearchableSelect";
 import { Icon } from "./Icons";
 
 /** The clinic's place tree: city -> clinic -> floor -> office. */
@@ -39,7 +40,7 @@ export function isSelectableOffice(item: RefLocation, locations: RefLocation[]) 
   return false;
 }
 
-export function AdminDialog({ title, description, onClose, children }: { title: string; description?: ReactNode; onClose: () => void; children: ReactNode }) {
+export function AdminDialog({ title, description, onClose, children, className = "" }: { title: string; description?: ReactNode; onClose: () => void; children: ReactNode; className?: string }) {
   const ref=useRef<HTMLDivElement>(null);const titleId=useId();const closeRef=useRef(onClose);closeRef.current=onClose;
   useEffect(()=>{
     const previous=document.activeElement as HTMLElement|null;const overflow=document.body.style.overflow;document.body.style.overflow='hidden';
@@ -50,7 +51,7 @@ export function AdminDialog({ title, description, onClose, children }: { title: 
   },[]);
   return (
     <div className="ad-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="ad-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={ref}>
+      <div className={"ad-dialog " + className} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={ref}>
         <header className="ad-dialog-head">
           <div><h2 id={titleId}>{title}</h2>{description && <p className="ad-muted">{description}</p>}</div>
           <button type="button" className="ad-icon-button" onClick={onClose} aria-label="Close"><Icon name="close" size={18} /></button>
@@ -75,6 +76,7 @@ export function LocationColumns({ locations, onSaved }: { locations: RefLocation
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [dialogError, setDialogError] = useState("");
+  const [feedback, setFeedback] = useState<{ level: LocationLevel; message: string; error?: boolean } | null>(null);
 
   useEffect(() => {
     if (!menu) return;
@@ -113,17 +115,17 @@ export function LocationColumns({ locations, onSaved }: { locations: RefLocation
     try {
       if (pending.mode === "add") {
         const result = await api<{ location: RefLocation }>("/manager/reference/locations", { method: "POST", body: JSON.stringify({ name: name.trim(), kind: pending.level, parentId: pending.parent?.id ?? null }) });
-        toast.success(`${name.trim()} added`);
         await onSaved();
+        setFeedback({ level: pending.level, message: name.trim() + " added." });
         choose(pending.level, result.location.id);
       } else if (pending.mode === "rename") {
         await api("/manager/reference/locations/" + encodeURIComponent(pending.item.id), { method: "PATCH", body: JSON.stringify({ name: name.trim() }) });
-        toast.success("Renamed to " + name.trim());
         await onSaved();
+        setFeedback({ level: pending.item.kind, message: pending.item.name + " renamed to " + name.trim() + "." });
       } else {
         await api("/manager/reference/locations/" + encodeURIComponent(pending.item.id), { method: "PATCH", body: JSON.stringify({ active: false }) });
-        toast.neutral(`${pending.item.name} deactivated`, "Patients are no longer sent there.");
         await onSaved();
+        setFeedback({ level: pending.item.kind, message: pending.item.name + " deactivated. Patients are no longer sent there." });
       }
       setPending(null);
     } catch (caught) {
@@ -137,10 +139,10 @@ export function LocationColumns({ locations, onSaved }: { locations: RefLocation
     setMenu(null);
     try {
       await api("/manager/reference/locations/" + encodeURIComponent(item.id), { method: "PATCH", body: JSON.stringify({ active: true }) });
-      toast.success(`${item.name} reactivated`);
       await onSaved();
+      setFeedback({ level: item.kind, message: item.name + " reactivated." });
     } catch (caught) {
-      toast.error("Not reactivated", errorText(caught, "Try again."));
+      setFeedback({ level: item.kind, message: errorText(caught, "This place could not be reactivated. Try again."), error: true });
     }
   }
 
@@ -202,6 +204,7 @@ export function LocationColumns({ locations, onSaved }: { locations: RefLocation
               <button type="button" className="ad-col-add" disabled={needsParent || parentClosed} title={parentClosed ? `${parent!.name} is inactive` : undefined} onClick={() => open({ mode: "add", level, parent })}>
                 <span aria-hidden="true">+</span> Add {LEVEL_NAME[level]}
               </button>
+              {feedback?.level === level && <ActionFeedback variant={feedback.error ? "error" : "success"} onDismiss={() => setFeedback(null)}>{feedback.message}</ActionFeedback>}
             </div>
           );
         })}
@@ -215,7 +218,7 @@ export function LocationColumns({ locations, onSaved }: { locations: RefLocation
               <li><strong>{plural(pending.item.usage?.doctors ?? 0, "doctor")}</strong> work here. They stay assigned but patients will not find them until they move to an active office.</li>
               <li><strong>{plural(pending.item.usage?.slots ?? 0, "time slot")}</strong> belong to those doctors. Booked visits keep their place.</li>
             </ul>
-            {dialogError && <p className="ad-form-error" role="alert">{dialogError}</p>}
+            {dialogError && <ActionFeedback variant="error">{dialogError}</ActionFeedback>}
             <div className="ad-dialog-actions"><button type="button" className="ad-button ad-button-outline" onClick={() => setPending(null)}>Cancel</button><button type="submit" className="ad-button ad-button-danger" disabled={busy}>{busy ? "Deactivating…" : "Deactivate"}</button></div>
           </form>
         </AdminDialog>
@@ -230,7 +233,7 @@ export function LocationColumns({ locations, onSaved }: { locations: RefLocation
             <label className="ad-dialog-field">{(pending.mode === "add" ? LEVEL_NAME[pending.level] : LEVEL_NAME[pending.item.kind]).replace(/^./, (letter) => letter.toUpperCase())} name
               <input value={name} onChange={(event) => setName(event.target.value)} maxLength={120} required placeholder={LEVEL_EXAMPLE[pending.mode === "add" ? pending.level : pending.item.kind]} />
             </label>
-            {dialogError && <p className="ad-form-error" role="alert">{dialogError}</p>}
+            {dialogError && <ActionFeedback variant="error">{dialogError}</ActionFeedback>}
             <div className="ad-dialog-actions"><button type="button" className="ad-button ad-button-outline" onClick={() => setPending(null)}>Cancel</button><button type="submit" className="ad-button" disabled={busy || !name.trim() || (pending.mode === "rename" && name.trim() === pending.item.name)}>{busy ? "Saving…" : pending.mode === "add" ? "Add" : "Save"}</button></div>
           </form>
         </AdminDialog>
@@ -248,6 +251,7 @@ export function DoctorOffices({ doctors, locations, onSaved }: { doctors: Office
   const [choice, setChoice] = useState<Partial<Record<LocationLevel, string>>>({});
   const [busy, setBusy] = useState(false);
   const [dialogError, setDialogError] = useState("");
+  const [feedback, setFeedback] = useState<{ doctorId: string; message: string } | null>(null);
 
   const specialties = useMemo(() => [...new Set(doctors.map((doctor) => doctor.specialty).filter(Boolean) as string[])].sort(), [doctors]);
   const officeLabel = (doctor: OfficeDoctor) => { const office = doctor.locationId ? locations.find((item) => item.id === doctor.locationId) : undefined; return office ? locationPath(office, locations) : null; };
@@ -284,8 +288,8 @@ export function DoctorOffices({ doctors, locations, onSaved }: { doctors: Office
     setDialogError("");
     try {
       await api("/manager/doctors/" + encodeURIComponent(editing.id) + "/location", { method: "PATCH", body: JSON.stringify({ locationId }) });
-      toast.success(locationId ? `${editing.name} moved` : `${editing.name} unassigned`);
       await onSaved();
+      setFeedback({ doctorId: editing.id, message: editing.name + (locationId ? " — office updated." : " — office assignment removed.") });
       setEditing(null);
     } catch (caught) {
       setDialogError(errorText(caught, "The office could not be saved."));
@@ -295,13 +299,14 @@ export function DoctorOffices({ doctors, locations, onSaved }: { doctors: Office
   }
 
   return (
-    <section className="admin-panel ad-panel" aria-labelledby="ad-doctor-offices-heading">
+    <section className="admin-panel ad-panel ad-doctor-offices" aria-labelledby="ad-doctor-offices-heading">
       <div className="admin-panel-header"><div><h2 id="ad-doctor-offices-heading">Doctor offices</h2><p className="ad-muted">{assigned} of {plural(doctors.length, "doctor")} have an office · patients see it on the doctor's profile</p></div></div>
       <div className="ad-filter-row">
         <label className="ad-col-search ad-filter-search"><Icon name="search" size={15} /><span className="sr-only">Search doctors</span><input type="search" value={query} placeholder="Search doctor or office" onChange={(event) => setQuery(event.target.value)} /></label>
-        <label><span className="sr-only">Specialty</span><select className="ad-select" value={specialty} onChange={(event) => setSpecialty(event.target.value)}><option value="">All specialties</option>{specialties.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
-        <label><span className="sr-only">Office</span><select className="ad-select" value={placement} onChange={(event) => setPlacement(event.target.value)}><option value="">With and without office</option><option value="assigned">With an office</option><option value="unassigned">Without an office</option></select></label>
+        <SearchableSelect label="Specialty" hideLabel value={specialty} onChange={setSpecialty} placeholder="All specialties" searchPlaceholder="Search specialties…" options={[{ value: "", label: "All specialties" }, ...specialties.map(item => ({ value: item, label: item }))]}/>
+        <label><span id="ad-office-placement-label" className="sr-only">Office</span><select aria-labelledby="ad-office-placement-label" className="ad-select" value={placement} onChange={(event) => setPlacement(event.target.value)}><option value="">With and without office</option><option value="assigned">With an office</option><option value="unassigned">Without an office</option></select></label>
       </div>
+      {feedback && !visible.some(doctor => doctor.id === feedback.doctorId) && <div className="ad-office-notice"><ActionFeedback onDismiss={() => setFeedback(null)}>{feedback.message}</ActionFeedback></div>}
       {visible.length === 0 ? <p className="ad-empty-state">No doctors match.</p> : (
         <div className="table-wrap ad-scroll"><table className="admin-table"><thead><tr><th>Doctor</th><th>Office</th><th aria-label="Actions" /></tr></thead><tbody>
           {visible.map((doctor) => {
@@ -309,7 +314,7 @@ export function DoctorOffices({ doctors, locations, onSaved }: { doctors: Office
             return (
               <tr key={doctor.id}>
                 <td><strong>{doctor.name}</strong>{doctor.specialty && <small className="ad-cell-sub">{doctor.specialty}</small>}</td>
-                <td>{label ?? <span className="ad-muted-cell">Unassigned</span>}</td>
+                <td>{label ?? <span className="ad-muted-cell">Unassigned</span>}{feedback?.doctorId === doctor.id && <div className="ad-cell-feedback"><ActionFeedback onDismiss={() => setFeedback(null)}>{feedback.message}</ActionFeedback></div>}</td>
                 <td className="ad-cell-action"><button type="button" className="ad-button ad-button-outline ad-button-small" onClick={() => start(doctor)}>{label ? "Change" : "Assign"}</button></td>
               </tr>
             );
@@ -324,15 +329,10 @@ export function DoctorOffices({ doctors, locations, onSaved }: { doctors: Office
               const options = optionsFor(level);
               const blocked = index > 0 && !choice[LEVELS[index - 1]];
               return (
-                <label key={level} className="ad-dialog-field">{LEVEL_NAME[level].replace(/^./, (letter) => letter.toUpperCase())}
-                  <select className="ad-select" value={choice[level] ?? ""} disabled={blocked || options.length === 0} onChange={(event) => pick(level, event.target.value)}>
-                    <option value="">{blocked ? `Choose ${withArticle(LEVEL_NAME[LEVELS[index - 1]])} first` : options.length === 0 ? `No active ${LEVEL_TITLE[level].toLowerCase()}` : `Choose ${withArticle(LEVEL_NAME[level])}`}</option>
-                    {options.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                  </select>
-                </label>
+                <SearchableSelect key={level} label={LEVEL_NAME[level].replace(/^./, letter => letter.toUpperCase())} value={choice[level] ?? ""} onChange={value => pick(level, value)} options={options.map(item => ({ value: item.id, label: item.name }))} disabled={blocked || options.length === 0} placeholder={blocked ? "Choose " + withArticle(LEVEL_NAME[LEVELS[index - 1]]) + " first" : options.length === 0 ? "No active " + LEVEL_TITLE[level].toLowerCase() : "Choose " + withArticle(LEVEL_NAME[level])} searchPlaceholder={"Search " + LEVEL_TITLE[level].toLowerCase() + "…"}/>
               );
             })}
-            {dialogError && <p className="ad-form-error" role="alert">{dialogError}</p>}
+            {dialogError && <ActionFeedback variant="error">{dialogError}</ActionFeedback>}
             <div className="ad-dialog-actions">
               {editing.locationId && <button type="button" className="ad-button ad-button-outline ad-dialog-left" disabled={busy} onClick={() => void save(null)}>Remove from office</button>}
               <button type="button" className="ad-button ad-button-outline" onClick={() => setEditing(null)}>Cancel</button>

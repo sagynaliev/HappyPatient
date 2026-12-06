@@ -23,5 +23,6 @@ import "./profilePage.css";
 import "./medicalHistory.css";
 import "./frontDesk.css";
 import "./onboarding.css";
+import "./managerInteractions.css";
 import "./global.css";
 import "./redesign.css";
