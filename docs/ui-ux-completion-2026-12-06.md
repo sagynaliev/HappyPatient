@@ -650,3 +650,51 @@ This follow-up addresses only the three gaps named in the latest request. Its br
 - Re-ran backend route regression: 105 tests passed.
 - Root production build passed for backend and frontend. `git diff --check` passed.
 - Hosted doctor-count diagnosis remains unresolved; these checks do not establish production persistence.
+
+## Practice-address street integrity (7 December 2026)
+
+- The active-office directory has no authoritative street field; the backend's active-office representation provides the office, floor, clinic, and city. The editor now exposes a street field for listed offices instead of automatically submitting `doctor.streetAddress`.
+- Room and floor changes within the saved city and clinic retain the saved street. Changing city or clinic clears that draft street, keeps the original address visible in the reference summary, and explains that a street for the new location can be entered. A blank street is sent as `null`, never as the old location's street. Custom-address city or clinic changes also clear the old street; the custom form continues to require a street before saving.
+- Saved doctor state is only replaced by the successful API response. Cancel sends no update; failed saves retain the original saved address and the edited draft. Successful responses update the Practice card and the Profile identity summary through the existing callback. The backend/API contract and appointment records were not changed.
+
+### Verification
+
+- Focused mocked frontend tests: 2 files, 17 passed. Coverage includes room-only and floor-only street preservation; city and clinic changes; manually entered replacement streets; custom-address changes; cancel and failed-save preservation; and agreement between the returned doctor address and Profile summary.
+- Frontend typecheck: passed. Frontend production build: passed.
+- No `SPRINT4_DATABASE_URL` disposable test database is configured in this environment. Therefore reload persistence was not tested against a real backend; returned-response and summary checks are mocked frontend tests only.
+
+## Doctor Profile tab consistency and legacy address prefill (current follow-up)
+
+### Test diagnosis and correction
+
+- The two initial `DoctorPracticePage.test.tsx` failures were not production selection defects: the option's accessible name includes its directory description (for example, `105 Dammed · Ground floor`), while the new tests queried the bare label with an exact name match. Updated those two assertions to match the option label prefix. The user-facing select remains unchanged.
+- TypeScript also reported that the saved/unavailable Office choice omitted the `description` property required by the inferred mapped option type. Added an explanatory description to that choice.
+- Focused Profile and practice-address regression tests now pass: 2 files, 13 tests, 0 failures. These mocked tests cover linked and text-only legacy addresses, inactive locations, custom and missing addresses, office/floor/city changes, Cancel, failed saves, and mocked success/summary updates.
+
+### Browser and layout verification
+
+- Ran the local frontend in Chromium with synthetic API responses, not a live account or database. Visually inspected Personal, Practice address, and Verification at 1366×768 and 390×844, with the browser explicitly at `scrollY=0` for each top-of-page capture.
+- All six top states had 0 px document horizontal overflow. Measured document-height ratios (scroll height / viewport height):
+
+  | Tab | 1366×768 | 390×844 |
+  |---|---:|---:|
+  | Personal | 1.33 | 1.64 |
+  | Practice address, saved state | 1.31 | 1.55 |
+  | Verification | 1.35 | 1.93 |
+
+- In the rendered editor state, the saved text-only Almaty → Dammed → 104 location prefilled City, Clinic, Floor, and Office. The focused editor heading remained below the sticky header: y=333 at desktop and y=381 on mobile, compared with the sticky header's bottom at y=74. No horizontal overflow was measured.
+- The identity-to-content card gap measured 18 px at both viewports. Screenshots of the six top states and the mobile editor state were inspected during this check.
+
+### Validation and limitations
+
+- Frontend typecheck: passed.
+- Focused Profile/practice regression tests: 13 passed.
+- Frontend production build: passed.
+- `git diff --check`: passed before this report append; rerun after the append.
+- Browser/API checks and the address-save tests used synthetic responses. They verify UI behavior only; no real update, reload persistence, inactive-directory API response, or existing-booking location was verified in a database. The complete frontend suite was not rerun for this follow-up.
+
+## Profile consistency publication check (7 December 2026)
+
+- Complete frontend suite rerun: 33 files, 151 tests passed.
+- Frontend production build, including TypeScript build, passed. `git diff --check` passed.
+- Real address persistence remains unverified; hosted doctor-count diagnosis remains open.
