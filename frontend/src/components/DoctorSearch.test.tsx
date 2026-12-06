@@ -144,6 +144,36 @@ describe("doctor discovery and cards", () => {
     expect(screen.getByLabelText("Current search parameters").textContent).toBe("?page=2");
   });
 
+  it("preserves the first visible record when the responsive page size changes", async () => {
+    const doctors = Array.from({ length: 72 }, (_, index) => ({
+      ...doctor,
+      id: `doctor-${index + 1}`,
+      user: { ...doctor.user, firstName: `Ayan${index + 1}` },
+    }));
+    vi.mocked(api).mockImplementation((path) => Promise.resolve(
+      (path === "/categories"
+        ? { categories: [{ id: "category-1", name: "Cardiology" }] }
+        : path === "/doctors/locations"
+          ? { cities: ["Almaty", "Astana"] }
+          : { doctors }) as never,
+    ));
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1366 });
+    render(
+      <MemoryRouter initialEntries={["/search?page=2"]}>
+        <>
+          <Search />
+          <CurrentSearchParameters />
+        </>
+      </MemoryRouter>,
+    );
+    await screen.findByText("72 doctors found");
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+    window.dispatchEvent(new Event("resize"));
+    await waitFor(() => {
+      expect(screen.getByLabelText("Current search parameters").textContent).not.toBe("?page=2");
+    });
+  });
+
   it("opens an accessible filter dialog, closes on Escape, and restores focus", async () => {
     function FilterHarness() {
       const [open, setOpen] = useState(false);

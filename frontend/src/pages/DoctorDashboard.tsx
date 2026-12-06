@@ -68,6 +68,15 @@ export default function DoctorDashboard() {
   return (
     <div className="pt-page dw-dashboard" aria-label="Doctor dashboard">
       {error && <div className="dw-alert" role="alert"><span>{error}</span><button type="button" className="dw-mini" onClick={() => void load()}>Retry</button></div>}
+      {user?.role === "DOCTOR" && user.doctorVerificationStatus !== "APPROVED" && (
+        <section className="dw-alert dw-verification-reminder" role="alert">
+          <div>
+            <strong>{user.doctorVerificationStatus === "REJECTED" ? "Verification needs an update" : user.doctorVerificationStatus === "PENDING" ? "Qualification review in progress" : "Complete doctor verification"}</strong>
+            <p>{user.doctorVerificationStatus === "REJECTED" ? "Review the manager’s feedback and resubmit your qualification." : user.doctorVerificationStatus === "PENDING" ? "A manager is reviewing your qualification. Scheduling remains restricted until approval." : "Submit your qualification so a manager can approve your account."}</p>
+          </div>
+          <Link className="dw-button" to="/profile?tab=verification">Open verification</Link>
+        </section>
+      )}
       {/* Banner and profile share one row and end at the same line; everything below spans the full width. */}
       <div className="dw-dash-top">
         <section className="pt-banner">

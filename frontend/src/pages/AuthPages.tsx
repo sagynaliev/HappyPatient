@@ -2,8 +2,7 @@ import { FormEvent, ReactNode, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { ApiError, authApi } from "../lib/api";
-import { isValidIin, isValidPhone } from "../lib/iin";
-import { toast } from "../lib/toast";
+import { getIinError, isValidPhone } from "../lib/iin";
 
 type FieldErrors = Record<string, string>;
 
@@ -150,7 +149,6 @@ export function Login() {
     const data = new FormData(event.currentTarget);
     try {
       await login(String(data.get("email")).trim(), String(data.get("password")));
-      toast.success("Signed in", "Welcome back to HappyPatient.");
       const returnState = location.state as { from?: string; returnState?: unknown } | null;
       navigate(returnState?.from || "/dashboard", returnState?.returnState ? { state: returnState.returnState } : undefined);
     } catch (err) {
@@ -218,8 +216,10 @@ export function Register() {
                 : "IIN is required.";
       }
     });
-    if (payload.iin && !/^\d{12}$/.test(String(payload.iin))) next.iin = "IIN must contain exactly 12 digits.";
-    else if (payload.iin && !isValidIin(String(payload.iin))) next.iin = "Enter a valid IIN.";
+    if (payload.iin) {
+      const iinError = getIinError(String(payload.iin));
+      if (iinError) next.iin = iinError;
+    }
     if (payload.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(payload.email))) next.email = "Enter a valid email address.";
     if (payload.phone && !isValidPhone(String(payload.phone))) next.phone = "Enter a valid phone number.";
     if (String(payload.password || "").length < 8) next.password = "Password must contain at least 8 characters.";
@@ -232,7 +232,6 @@ export function Register() {
     try {
       setConfirmationMessage(await register(payload));
       setSuccess(true);
-      toast.success("Account created", "Welcome to HappyPatient.");
       window.setTimeout(() => {
         const returnState = location.state as { from?: string; returnState?: unknown } | null;
         navigate(returnState?.from || "/dashboard", returnState?.returnState ? { state: returnState.returnState } : undefined);
@@ -332,7 +331,6 @@ export function Forgot() {
     try {
       await authApi.reset({ token: resetToken, password });
       setStage("success");
-      toast.success("Password reset", "Sign in with your new password.");
     } catch (err) {
       setMessage(errorsFromApi(err).form);
     } finally {

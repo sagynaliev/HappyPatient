@@ -87,8 +87,8 @@ void syncAppClock().finally(() => createRoot(document.getElementById("root")!).r
               />
             </Route>
             <Route element={<ProtectedRoute roles={["DOCTOR"]} />}>
-              <Route path="/doctor/application" element={<DoctorApplicationPage/>}/>
-              <Route path="/doctor/practice" element={<DoctorPracticePage/>}/>
+              <Route path="/doctor/application" element={<Navigate to="/profile?tab=verification" replace/>}/>
+              <Route path="/doctor/practice" element={<Navigate to="/profile?tab=practice" replace/>}/>
               <Route path="/doctor/dashboard" element={<DoctorDashboard />} />
               <Route path="/doctor/schedule" element={<DoctorSchedulePage />} />
               <Route path="/doctor/visits" element={<DoctorVisitsPage />} />

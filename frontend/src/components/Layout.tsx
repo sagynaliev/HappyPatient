@@ -39,8 +39,6 @@ const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { to: "/doctor/dashboard", label: "Dashboard", icon: "grid" },
     { to: "/doctor/schedule", label: "Schedule", icon: "calendar" },
     { to: "/doctor/visits", label: "Visits", icon: "users" },
-    { to: "/doctor/application", label: "Verification", icon: "shield", section: "Practice" },
-    { to: "/doctor/practice", label: "Practice address", icon: "pin", section: "Practice" },
   ],
   FRONT_DESK: [
     { to: "/front-desk", label: "Front desk", icon: "desk", end: true },
