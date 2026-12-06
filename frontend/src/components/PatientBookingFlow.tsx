@@ -525,13 +525,6 @@ export default function PatientBookingFlow({
                         <span className="bk-vstep-copy">
                           <span className="bk-vstep-label">{label}</span>
                           <span className="bk-vstep-hint">{status === "upcoming" ? `Step ${number}` : stepHints[index]}</span>
-                          {status === "current" && (
-                            <span className="bk-vstep-dots" aria-label={`${subSteps[number].filter((item) => item.done).length} of ${subSteps[number].length} done`}>
-                              {subSteps[number].map((item) => (
-                                <span key={item.label} className={item.done ? "is-done" : ""} title={item.label} />
-                              ))}
-                            </span>
-                          )}
                         </span>
                         <span className="sr-only">{status}</span>
                       </>

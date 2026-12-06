@@ -59,8 +59,13 @@ it('acknowledges a category rename directly under its record',async()=>{
   });
   render(<AdminOperationsPage view="reference"/>);
   fireEvent.click(await screen.findByRole('button',{name:'Edit'}));
-  fireEvent.change(screen.getByLabelText('Edit category'),{target:{value:'Heart care'}});
-  fireEvent.submit(screen.getByLabelText('Edit category').closest('form')!);
+  const editor=screen.getByLabelText('Editing category name');
+  await waitFor(()=>expect(editor).toHaveFocus());
+  expect(screen.getByText('Editing').closest('tr')).toHaveClass('is-editing');
+  expect(screen.queryByLabelText('New category')).toBeNull();
+  expect(document.querySelectorAll('#ad-category-edit-c1')).toHaveLength(1);
+  fireEvent.change(editor,{target:{value:'Heart care'}});
+  fireEvent.submit(editor.closest('form')!);
   const notice=await screen.findByRole('status');
   await waitFor(()=>expect(notice).toHaveTextContent('Category renamed to Heart care.'));
   expect(notice.closest('tr')?.previousElementSibling).toHaveTextContent('Heart care');
@@ -74,4 +79,19 @@ it('keeps a category error with its form and preserves the name for retry',async
   const error=await screen.findByRole('alert');
   expect(error.closest('.ad-category-form')).not.toBeNull();
   expect(name).toHaveValue('Heart care');
+});
+
+it('keeps a failed inline category edit in place and Cancel restores the row',async()=>{
+  render(<AdminOperationsPage view="reference"/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Edit'}));
+  const editor=screen.getByLabelText('Editing category name');
+  fireEvent.change(editor,{target:{value:'Heart care'}});
+  fireEvent.submit(editor.closest('form')!);
+  const error=await screen.findByRole('alert');
+  expect(error.closest('.ad-category-editor-row')).not.toBeNull();
+  expect(editor).toHaveValue('Heart care');
+  fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
+  expect(screen.queryByLabelText('Editing category name')).toBeNull();
+  expect(screen.getByText('Cardiology')).toBeInTheDocument();
+  expect(screen.getByLabelText('New category')).toHaveValue('');
 });

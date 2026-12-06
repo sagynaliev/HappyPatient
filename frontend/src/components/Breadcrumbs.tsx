@@ -27,7 +27,9 @@ export function buildCrumbs(pathname: string, labels: Record<string, string>, ro
   if (parts[0] === "doctor") {
     if(parts[1]==="application")return [home,{label:"Application status"}];
     if(parts[1]==="practice")return [home,{label:"Practice address"}];
-    if (parts[1] === "visits") return parts[2] ? [home, { label: "Visits", to: "/doctor/visits" }, { label: "Details" }] : [home, { label: "Visits" }];
+    if (parts[1] === "visits") return parts[2]
+      ? [home, { label: "Visits", to: "/doctor/visits" }, { label: labels.patientVisit ?? "Visit details" }]
+      : [home, { label: "Visits" }];
     return [home, { label: parts[1] === "schedule" || parts[1] === "appointments" ? "Schedule" : "Dashboard" }];
   }
   if (parts[0] === "front-desk") {

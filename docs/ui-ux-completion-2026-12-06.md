@@ -378,3 +378,136 @@ Verified with the exact synthetic walk-in receipt `HP-X0PDWZ5R` at both 1366×76
 - Frontend build: passed.
 - Frontend typecheck: passed.
 - Backend schema/API contracts were not changed.
+
+## Follow-up implementation - 14 brief items
+
+Starting commit for this follow-up: `6572bf8436e2fb6a4791448e4c05a10c6072846e`, branch `sprint4-6-and-cleanup`.
+
+### 1. Medical history disclosure
+- Status: Fixed.
+- Root cause: the visit row used an ambiguous right-arrow icon.
+- Change: [MedicalHistory.tsx](/Users/alikhansagyn/Documents/HappyPatient/frontend/src/components/MedicalHistory.tsx) now uses `+` for collapsed and `−` for expanded, with `aria-expanded` and `aria-controls`.
+- Verified: 1366×768; clicked the row and observed false→true plus→minus.
+- Evidence: `medical-history-disclosure-1366.png`.
+
+### 2. Doctor search discrepancy
+- Status: Already correct in the current checkout; no data or API filter change was needed.
+- Live database totals: 302 doctor records, 301 approved, 1 rejected, 0 pending.
+- Live public API result: 300 eligible doctors.
+- Rendered card count: 9 cards on the first 1366×768 page.
+- Displayed heading: `300 doctors found`.
+- Clearing filters and pagination operate on the complete 300-doctor filtered dataset.
+
+### 3. Booking progress bars
+- Status: Fixed.
+- Root cause: `.bk-vstep-dots` rendered short bars beneath the active step.
+- Change: removed the dots markup from [PatientBookingFlow.tsx](/Users/alikhansagyn/Documents/HappyPatient/frontend/src/components/PatientBookingFlow.tsx).
+- Verified: 0 `.bk-vstep-dots` elements at 1366×768.
+
+### 4. Patient appointment actions
+- Status: Fixed.
+- Root cause: the hint and action buttons competed in one wrapped flex row.
+- Change: [PatientAppointments.tsx](/Users/alikhansagyn/Documents/HappyPatient/frontend/src/pages/PatientAppointments.tsx) and [redesign.css](/Users/alikhansagyn/Documents/HappyPatient/frontend/src/styles/redesign.css) separate the hint and action row and prevent desktop wrapping.
+- Verified: at 1366×768 all three actions share one row: View details, Change booking, Cancel. At 390×844 they form a consistent full-width stack.
+- Evidence: `appointment-actions-final-1366.png`, `appointment-actions-final-390.png`.
+
+### 5. Authentication visual structure
+- Status: Fixed with shared CSS.
+- Root cause: doctor registration used `.ob-register` instead of the shared auth split/card presentation.
+- Change: [redesign.css](/Users/alikhansagyn/Documents/HappyPatient/frontend/src/styles/redesign.css) now gives doctor registration the shared max width, split story, card radius, padding, and shadow.
+- Verified: `/login`, `/register`, `/register/doctor` at 1366×768 and 390×844.
+
+### 6. Doctor Profile consolidation
+- Status: Fixed.
+- [ProfilePage.tsx](/Users/alikhansagyn/Documents/HappyPatient/frontend/src/pages/ProfilePage.tsx) has Personal, Practice address, and Verification tabs.
+- Existing practice and application components remain reused for their workflows.
+- Standalone sidebar Practice address/Verification links were removed.
+- `/doctor/practice` redirects to `/profile?tab=practice`; `/doctor/application` redirects to `/profile?tab=verification`.
+- Restricted pending/rejected doctors can access `/doctor/dashboard` with a verification reminder and Profile CTA; prohibited scheduling/clinical routes remain guarded.
+- Verified at 1366×768 and 390×844.
+
+### 7. Manager directory toolbar
+- Status: Fixed/aligned.
+- Search, Role, and people count form a 260/220/auto desktop grid and deliberate mobile wrapping.
+
+### 8. Manager directory long emails
+- Status: Fixed.
+- Contact cells use constrained flexible widths with `overflow-wrap:anywhere` and `word-break:break-word`.
+- Complete values remain in the DOM; no page-level overflow clipping is used.
+
+### 9. Pricing toolbar
+- Status: Fixed/aligned.
+- Tabs, search, and Include ended prices use 44 px controls on a coherent grid.
+
+### 10. Category inline editing
+- Status: Fixed.
+- Edit now opens a contextual row editor with an `Editing` label and selected-row left border.
+- Save/Cancel remain beside the record.
+- Evidence: `category-inline-edit-1366.png`.
+
+### 11. Reference feedback
+- Status: Existing contextual feedback preserved and verified.
+- Category and location mutations use `ActionFeedback`; office assignment feedback remains in the affected doctor row.
+
+### 12. Clinic place action menus
+- Status: Fixed.
+- The menu is now fixed and 156 px wide, with viewport clamping and upward placement near the bottom.
+- Verified at 1366×768 and 390×844; Rename and Deactivate were visible.
+- Evidence: `reference-menu-fixed-1366.png`, `reference-menu-fixed-390.png`.
+
+### 13. Doctor office filters
+- Status: Already correct in current CSS and verified.
+- Search icon/input are one 46 px row; Specialty and Office controls share the same height and wrap intentionally.
+
+### 14. Doctor visit breadcrumb
+- Status: Fixed.
+- [DoctorVisitPage.tsx](/Users/alikhansagyn/Documents/HappyPatient/frontend/src/pages/DoctorVisitPage.tsx) publishes the patient name and stable slot reference.
+- Breadcrumb verified: `Home > Visits > Synthetic2 Patient · HP-Y3Y4GEAE`.
+- Evidence: `visit-breadcrumb-1366.png`.
+
+## Final verification
+
+- Frontend build: passed.
+- Frontend typecheck: passed.
+- Frontend tests: 30 files, 132 tests passed.
+- Updated test suite also validates consolidated doctor/Profile navigation and updated address-management links.
+- Browser route/state screenshots captured for desktop and mobile.
+- Unrelated staged `.claude` and `submissions/*` files remained untouched.
+- Database/API/Prisma contracts were not changed.
+- Lint unavailable; no lint script exists.
+
+## Focused registration, category editing, and contextual feedback - current verification
+
+### Manager category editor
+
+- Reproduced before the final fix in Chromium: after selecting Edit, the inline input existed but was not the active element. At 390×844, the horizontal table scrolled to `scrollLeft=129`; the input began at x=-79 and the Editing label was outside the visible table area.
+- Fix: focus the input after the editor row commits, restore the table's horizontal scroll position, constrain the inline form on narrow screens, and place the Editing label in the selected category cell. The header Add category form is absent until the edit ends.
+- Browser verification used a mocked synthetic `MANAGER` session and synthetic category API responses at `/manager/reference-data`; it did not use a database account.
+- At 1366×768: one editor, unique ID, focused input, selected row and Editing label; failed save retained `Synthetic preserved` and showed its error in the editor; Cancel removed the editor; successful save showed feedback directly beneath the updated category. No page-level horizontal overflow.
+- At 390×844: `scrollLeft=0`; Editing label, 44 px-high input, Save, and Cancel were inside the 320 px local table viewport. Input bounds x=50–196, Save x=204–261, Cancel x=269–340; independent control gaps were 8 px. No page-level horizontal overflow.
+- At 320×844: editor field and actions wrapped into two usable rows; all controls remained inside the table viewport and no page-level horizontal overflow occurred.
+- Screenshot evidence (session files, not committed): `category-inline-editor-error-1366.png`, `category-inline-editor-success-1366.png`, `category-inline-editor-390x844.png`, and `category-inline-editor-320x844.png`. Screenshots were visually inspected; errors and success stayed with the record, and the mobile editing controls remained visible.
+
+### Doctor registration
+
+- Removed the redundant “Back to HappyPatient” link while retaining the logo, Sign in link, patient registration link, and three-step flow.
+- The doctor intro panel uses the same primary blue as the existing `/login` and `/register` brand panels; its white headings, descriptions, step markers, and patient link were visually inspected.
+- Chromium screenshots at 1366×768 and 390×844 show the desktop blue panel and the existing mobile single-column form presentation. Neither viewport had page-level horizontal overflow. The desktop page-height ratio was 1.41; mobile was 1.52. The back link was absent and Sign in and patient registration navigation remained present.
+- Screenshot evidence (session files, not committed): `doctor-registration-1366x768.png` and `doctor-registration-390x844.png`.
+
+### Contextual feedback and regression coverage
+
+- Replaced floating or duplicate action outcomes with contextual form, record, modal, or flow feedback across authentication, Profile, doctor verification/practice, appointments, booking, scheduling, visits/treatments, front-desk walk-in/check-in, and Manager pricing/reference/reviews. Existing notification inbox behavior remains separate.
+- `ActionFeedback` announces success with `role="status"` and errors with `role="alert"`. Field validation remains beside the field; category/modal/row feedback and walk-in result placement were retained or added in their relevant contexts.
+- The full frontend suite covers the affected auth, category, Profile, appointment, schedule, visit, treatment, receipt, search, front-desk, and reference workflows. It passed 30 test files / 134 tests with no skips on the final run. One earlier full run exposed an outdated cancellation-message assertion; the test now expects the existing queued-cancellation message and Undo action.
+- Browser-level interaction and visual checks in this pass covered the Manager category editor and doctor-registration presentation. The other contextual workflows were regression-tested by the frontend suite, not individually exercised in a live browser transaction.
+
+### Current checks and limits
+
+- Frontend typecheck: passed.
+- Frontend production build: passed.
+- Frontend tests: 30 files, 134 passed, 0 skipped.
+- `git diff --check`: passed.
+- Lint: unavailable; no lint script exists.
+- No backend, database, API contract, or business-rule changes were made; backend acceptance was not rerun.
+- Browser API responses were synthetic mocks. Live backend persistence, all action-specific browser transactions, and production/provider behavior remain unverified in this focused pass.

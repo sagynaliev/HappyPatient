@@ -1,10 +1,12 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { authApi, ClinicOffice, DoctorProfile, ProfileUser } from "../lib/api";
+import { ActionFeedback } from "../components/ActionFeedback";
 import "../styles/appScreens.css";
 import "../styles/profilePage.css";
-import { toast } from "../lib/toast";
+import DoctorPracticePage from "./DoctorPracticePage";
+import DoctorApplicationPage from "./DoctorApplicationPage";
 
 function initials(firstName: string, lastName: string) {
   return `${firstName.trim().charAt(0)}${lastName.trim().charAt(0)}`.toLocaleUpperCase();
@@ -15,6 +17,8 @@ function memberDate(value: string) {
 
 export default function ProfilePage() {
   const { user, refreshProfile, updateProfile } = useAuth();
+  const [searchParams] = useSearchParams();
+  const doctorTab = (searchParams.get("tab") === "practice" || searchParams.get("tab") === "verification") ? searchParams.get("tab") : "personal";
   const [profile, setProfile] = useState<ProfileUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
@@ -62,6 +66,11 @@ export default function ProfilePage() {
     setError("");
   }
 
+  function changeDraft(key: keyof typeof draft, value: string) {
+    setDraft((current) => ({ ...current, [key]: value }));
+    if (error) setError("");
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
@@ -73,10 +82,8 @@ export default function ProfilePage() {
       setDraft({ firstName: result.firstName, lastName: result.lastName, phone: result.phone || "" });
       setEditing(false);
       setMessage("Profile updated.");
-      toast.success("Profile updated");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to update profile. Please try again.");
-      toast.error("Profile not saved", caught instanceof Error ? caught.message : "Please try again.");
     } finally {
       setSaving(false);
     }
@@ -94,10 +101,16 @@ export default function ProfilePage() {
       <div className="pp-container">
         <Link className="bk-back" to={user.role === "DOCTOR" ? "/doctor/dashboard" : user.role === "MANAGER" ? "/manager/dashboard" : "/dashboard"}>← Back to dashboard</Link>
         <header className="pp-heading"><h1>My Profile</h1><p>Your personal information and account preferences.</p></header>
+        {user.role === "DOCTOR" && (
+          <nav className="pp-tabs" aria-label="Doctor profile sections">
+            <Link to="/profile" aria-current={doctorTab === "personal" ? "page" : undefined}>Personal</Link>
+            <Link to="/profile?tab=practice" aria-current={doctorTab === "practice" ? "page" : undefined}>Practice address</Link>
+            <Link to="/profile?tab=verification" aria-current={doctorTab === "verification" ? "page" : undefined}>Verification</Link>
+          </nav>
+        )}
 
         {error && !editing && !profile && <div className="pp-alert" role="alert"><span>{error}</span><button type="button" onClick={() => void load()}>Retry</button></div>}
-        {error && (editing || profile) && <div className="pp-alert" role="alert">{error}</div>}
-        {message && <div className="pp-success" role="status">{message}</div>}
+        {error && !editing && profile && <div className="pp-alert" role="alert">{error}</div>}
 
         {loading ? <div className="pp-skeleton" role="status" aria-label="Loading profile"><span /><span /><span /><span /></div> : profile ? <>
           <section className="pp-summary" aria-labelledby="pp-name">
@@ -116,35 +129,44 @@ export default function ProfilePage() {
             )}
           </section>
 
-          {user.role === "DOCTOR" && doctorProfile && (
+          {user.role === "DOCTOR" && doctorTab === "practice" && (
+            <DoctorPracticePage />
+          )}
+          {user.role === "DOCTOR" && doctorTab === "verification" && (
+            <DoctorApplicationPage />
+          )}
+
+          {user.role === "DOCTOR" && doctorTab === "personal" && doctorProfile && (
             <section className="pp-information" aria-labelledby="doctor-profile-heading">
               <div className="pp-section-heading"><div><h2 id="doctor-profile-heading">Professional information</h2><p>These details come from your doctor profile.</p></div></div>
               <div className="pp-field-grid">
                 {field("pp-specialty","Specialty",doctorProfile.category.name)}
                 {field("pp-practice","Practice address",[doctorProfile.city,doctorProfile.clinicName,doctorProfile.streetAddress,doctorProfile.officeNumber].filter(Boolean).join(', ')||'Not set yet')}
               </div>
-              <div className="pp-form-actions"><Link className="pp-save" to="/doctor/practice">Manage practice address</Link><Link to="/doctor/application">View verification</Link></div>
+              <div className="pp-form-actions"><Link className="pp-save" to="/profile?tab=practice">Manage practice address</Link><Link to="/profile?tab=verification">View verification</Link></div>
             </section>
           )}
 
-          <section className="pp-information" aria-labelledby="pp-info-heading">
+          {(user.role !== "DOCTOR" || doctorTab === "personal") && <section className="pp-information" aria-labelledby="pp-info-heading">
             <div className="pp-section-heading"><div><h2 id="pp-info-heading">Personal information</h2><p>{editing ? "Update your name or phone number." : "Your account details are shown below."}</p></div></div>
+            {message&&<ActionFeedback>{message}</ActionFeedback>}
             <form onSubmit={save}>
+              {editing&&error&&<ActionFeedback variant="error">{error}</ActionFeedback>}
               <div className="pp-field-grid">
-                {field("pp-first-name", "First Name", editing ? draft.firstName : profile.firstName, "text", !editing, (value) => setDraft((current) => ({ ...current, firstName: value })))}
-                {field("pp-last-name", "Last Name", editing ? draft.lastName : profile.lastName, "text", !editing, (value) => setDraft((current) => ({ ...current, lastName: value })))}
+                {field("pp-first-name", "First Name", editing ? draft.firstName : profile.firstName, "text", !editing, (value) => changeDraft("firstName", value))}
+                {field("pp-last-name", "Last Name", editing ? draft.lastName : profile.lastName, "text", !editing, (value) => changeDraft("lastName", value))}
                 <div className="pp-field-wrap">
                   {field("pp-iin", "IIN (Individual Identification Number)", profile.maskedIin || "Not provided", "text", true)}
                   <small>Masked by default. Only authorised identity checks may reveal this information.</small>
                 </div>
                 {field("pp-email", "Email Address", profile.email, "email", true)}
-                {field("pp-phone", "Phone Number", editing ? draft.phone : profile.phone || "Not provided", "tel", !editing, (value) => setDraft((current) => ({ ...current, phone: value })))}
+                {field("pp-phone", "Phone Number", editing ? draft.phone : profile.phone || "Not provided", "tel", !editing, (value) => changeDraft("phone", value))}
               </div>
               {editing && <p className="pp-edit-note">Email changes require a separate verification process and cannot be made here.</p>}
               <p className="pp-created">Account created: {memberDate(profile.createdAt)}</p>
               {editing && <div className="pp-form-actions"><button className="pp-cancel" type="button" disabled={saving} onClick={cancelEdit}>Cancel</button><button className="pp-save" type="submit" disabled={saving || !draft.firstName.trim() || !draft.lastName.trim()}>{saving ? "Saving…" : "Save changes"}</button></div>}
             </form>
-          </section>
+          </section>}
         </> : null}
       </div>
     </div>

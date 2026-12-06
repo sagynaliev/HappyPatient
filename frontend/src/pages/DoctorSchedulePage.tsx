@@ -2,11 +2,11 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { authApi, DoctorProfile, ScheduleSlot } from "../lib/api";
 import { addDays, clinicMinutes, clock, dayKey, formatDayKey, weekOf } from "../lib/almaty";
-import { toast } from "../lib/toast";
 import { Icon } from "../components/Icons";
 import { MiniCalendar } from "../components/MiniCalendar";
 import { AddAvailabilityModal } from "../components/AddAvailabilityModal";
 import { SlotManagementModal } from "../components/SlotManagementModal";
+import { ActionFeedback } from "../components/ActionFeedback";
 import "../styles/providerAvailabilityDialog.css";
 import "../styles/doctorWorkspace.css";
 
@@ -31,6 +31,7 @@ export default function DoctorSchedulePage() {
   const [slots, setSlots] = useState<ScheduleSlot[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [scheduleMessage, setScheduleMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const request = useRef(0);
@@ -98,6 +99,7 @@ export default function DoctorSchedulePage() {
   }, [loading, view, days[0], focusMinute]);
 
   function selectDay(key: string) {
+    setScheduleMessage("");
     setSelectedDay(key);
     setSearchParams((current) => { const next = new URLSearchParams(current); next.set("date", key); return next; }, { replace: true });
   }
@@ -107,6 +109,7 @@ export default function DoctorSchedulePage() {
     : formatDayKey(selectedDay, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
   async function openSlot(slot: ScheduleSlot) {
+    setScheduleMessage("");
     if (slot.patient) { navigate(`/doctor/visits/${encodeURIComponent(slot.id)}`); return; }
     setManaged(slot);
     setSlotError("");
@@ -129,7 +132,6 @@ export default function DoctorSchedulePage() {
       setSlots((current) => current.map((item) => (item.id === managed.id ? { ...item, ...result.slot } : item)));
       setManaged({ ...managed, ...result.slot });
       setSlotMessage("Slot updated.");
-      toast.success(status === "FREE" ? "Time is open for booking" : status === "OCCUPIED" ? "Time blocked" : "Slot updated");
     } catch (caught) {
       setSlotError(caught instanceof Error ? caught.message : "Unable to update this slot.");
     } finally {
@@ -137,11 +139,12 @@ export default function DoctorSchedulePage() {
     }
   }
 
-  async function removeAvailability(){if(!managed||busy)return;setBusy(true);setSlotError('');try{await authApi.removeAvailability(managed.id);setSlots(current=>current.filter(s=>s.id!==managed.id));setManaged(null);toast.success('Availability removed');}catch(e){setSlotError(e instanceof Error?e.message:'This time could not be removed.');}finally{setBusy(false);}}
+  async function removeAvailability(){if(!managed||busy)return;setBusy(true);setSlotError('');try{await authApi.removeAvailability(managed.id);setSlots(current=>current.filter(s=>s.id!==managed.id));setScheduleMessage(`Availability removed for ${formatDayKey(dayKey(managed.startAt),{weekday:'long',day:'numeric',month:'long'})} at ${clock(managed.startAt)}.`);setManaged(null);}catch(e){setSlotError(e instanceof Error?e.message:'This time could not be removed.');}finally{setBusy(false);}}
 
   function setAvailabilityOpen(open: boolean) {
     if (!open && busy) return;
     setAvailabilityError("");
+    if(open)setScheduleMessage("");
     setSearchParams((current) => { const next = new URLSearchParams(current); if (open) next.set("addAvailability", "1"); else next.delete("addAvailability"); return next; });
   }
 
@@ -154,10 +157,10 @@ export default function DoctorSchedulePage() {
     setBusy(true);
     try {
       const result = await authApi.createWorkingDays({ dates, startTime, endTime });
-      toast.success("Schedule published", `${result.created} slots · ${dates.map((key) => formatDayKey(key, { weekday: "short" })).join(", ")} · ${startTime}–${endTime}${result.skippedSummary ? ` · skipped ${result.skippedSummary}` : ""}`);
       setBusy(false);
       setAvailabilityOpen(false);
       selectDay(dates[0]);
+      setScheduleMessage(`${result.created} availability slots added for ${dates.map((key) => formatDayKey(key, { weekday: "short" })).join(", ")} · ${startTime}–${endTime}${result.skippedSummary ? ` · skipped ${result.skippedSummary}` : ""}.`);
       await load();
     } catch (caught) {
       setAvailabilityError(caught instanceof Error ? caught.message : "Unable to create this schedule.");
@@ -179,6 +182,7 @@ export default function DoctorSchedulePage() {
           <button className="dw-button" type="button" onClick={() => setAvailabilityOpen(true)}><Icon name="calendar" size={18} /> Add availability</button>
         </div>
       </header>
+      {scheduleMessage && <ActionFeedback>{scheduleMessage}</ActionFeedback>}
 
       <section className="dw-summary" aria-label="Schedule summary">
         <div><span className="dw-summary-icon is-blue"><Icon name="users" size={20} /></span><strong>{loading ? "—" : summary.today}</strong><small>Patients today</small></div>

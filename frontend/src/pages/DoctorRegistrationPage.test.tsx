@@ -25,6 +25,14 @@ async function goToQualifications() {
 }
 
 describe('doctor onboarding interaction states', () => {
+  it('keeps the doctor registration navigation and flow without the redundant back link', async () => {
+    renderPage();
+    expect(screen.queryByRole('link', { name: /Back to HappyPatient/ })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+    expect(screen.getByRole('link', { name: /Register as a patient/ })).toHaveAttribute('href', '/register');
+    expect(await screen.findByRole('list', { name: 'Application progress' })).toHaveTextContent('1Account2Professional details3Review');
+  });
+
   it('keeps password constraints when the password is visible', () => {
     renderPage(); fireEvent.click(screen.getByRole('checkbox', { name: 'Show passwords' }));
     expect(screen.getByLabelText(/^Password/)).toHaveAttribute('type', 'text');
