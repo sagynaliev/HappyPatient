@@ -76,6 +76,10 @@ export default function Search() {
   const [categoriesRetryCount, setCategoriesRetryCount] = useState(0);
   const [locationsRetryCount, setLocationsRetryCount] = useState(0);
   const filterTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const getResponsivePageSize = () =>
+    window.innerWidth <= 420 ? 2 : window.innerWidth <= 640 ? 4 : window.innerWidth <= 1024 ? 6 : window.innerWidth <= 1440 ? 9 : 12;
+  const [pageSize, setPageSize] = useState(getResponsivePageSize);
+  const pageSizeRef = useRef(pageSize);
 
   useEffect(() => setQuery(appliedQuery), [appliedQuery]);
   useEffect(() => setLocation(city), [city]);
@@ -211,9 +215,25 @@ export default function Search() {
     return filtered;
   }, [doctors, maximumPrice, sort]);
 
-  const pageSize = 12;
   const pageCount = Math.max(1, Math.ceil(filteredDoctors.length / pageSize));
   const currentPage = Math.min(page, pageCount);
+  useEffect(() => {
+    const updatePageSize = () => {
+      const nextSize = getResponsivePageSize();
+      const previousSize = pageSizeRef.current;
+      if (nextSize === previousSize) return;
+      const firstIndex = (currentPage - 1) * previousSize;
+      const nextPage = Math.min(pageCount, Math.floor(firstIndex / nextSize) + 1);
+      pageSizeRef.current = nextSize;
+      setPageSize(nextSize);
+      const next = new URLSearchParams(searchParams);
+      if (nextPage > 1) next.set("page", String(nextPage));
+      else next.delete("page");
+      setSearchParams(next, { replace: true });
+    };
+    window.addEventListener("resize", updatePageSize);
+    return () => window.removeEventListener("resize", updatePageSize);
+  }, [currentPage, pageCount, searchParams, setSearchParams]);
   const pageStart = (currentPage - 1) * pageSize;
   const visiblePageCount = Math.min(pageCount, 5);
   const firstVisiblePage = Math.max(1, Math.min(currentPage - Math.floor(visiblePageCount / 2), pageCount - visiblePageCount + 1));

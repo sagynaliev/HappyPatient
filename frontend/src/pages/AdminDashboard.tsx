@@ -53,7 +53,7 @@ export default function AdminDashboard() {
   const verifiedDoctors = doctors.filter((doctor) => doctor.status === "APPROVED").length;
 
   return (
-    <div className="admin-page ad-page">
+    <div className="admin-page ad-page ad-manager-dashboard">
       <header className="ad-head">
         <div>
           <h1>Dashboard</h1>

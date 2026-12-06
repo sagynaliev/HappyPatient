@@ -1,0 +1,380 @@
+# UI/UX Completion - 6 December 2026
+
+## Starting state
+
+- Branch: `sprint4-6-and-cleanup`
+- Starting commit: `ffbdbc648c3769b1c3f73e4bc21a201bf87f8caf`
+- Preserved staged files:
+  - `.claude/launch.json`
+  - `submissions/HANDOFF.md`
+  - `submissions/demo-script-sprint5-6.md`
+  - `submissions/user-stories.tsv`
+  - `submissions/user-stories.xlsx`
+- Pre-existing UI changes retained:
+  - `frontend/src/pages/FrontDeskPage.tsx`
+  - `frontend/src/styles/appShell.css`
+  - `frontend/src/styles/redesign.css`
+
+## Implemented fixes
+
+### Long directories and tables
+
+- Added pagination to the Manager patient/doctor directory (`US28`, `US29`).
+- Added pagination to Manager doctor applications (`US05`, `US28`).
+- Added pagination to Manager operational appointments (`US27`).
+- Made doctor search page size responsive, reducing card count on compact viewports (`US06`).
+
+### Shared layout
+
+- Retained the scoped shared shell and responsive fixes in `redesign.css` and `appShell.css`.
+- Reduced the walk-in card minimum height from 560 px to 420 px (`US13`, `US12`, `US15`).
+- Added 8 px-oriented shared spacing and minimum-width safeguards for application shells, grids, cards, and responsive states.
+- Added 2-column Manager metric presentation at 390 px to keep primary data compact.
+
+## Modified files
+
+- `frontend/src/pages/AdminAppointmentsPage.tsx`
+- `frontend/src/pages/AdminDoctorsPage.tsx`
+- `frontend/src/pages/AdminUsersPage.tsx`
+- `frontend/src/pages/FrontDeskPage.tsx`
+- `frontend/src/pages/Search.tsx`
+- `frontend/src/styles/appShell.css`
+- `frontend/src/styles/redesign.css`
+
+## Browser validation
+
+The project ran against an isolated PostgreSQL 18 database on `127.0.0.1:55433`.
+The database used 300 seeded synthetic doctors, one synthetic Manager, one synthetic Front Desk account, and one synthetic patient account.
+No real patient or email provider was used.
+
+Playwright Chromium was used for exact viewports:
+
+- 1366×768
+- 1920×1080
+- 1440×900
+- 1280×720
+- 1024×768
+- 768×1024
+- 390×844
+
+Authenticated routes audited:
+
+- Manager dashboard, users, doctors, appointments, pricing, statistics, reference data
+- Front Desk appointments and walk-in
+- Doctor dashboard, schedule, visits
+- Patient dashboard, search, appointments, and medical history
+
+There was no page-level horizontal overflow in the measured route states.
+The 300-row unpaginated Manager directory was the confirmed highest-severity defect.
+
+## Before and after measurements
+
+At 1366×768:
+
+| State | Before ratio | After ratio |
+|---|---:|---:|
+| Manager patient/doctor directory | 18.83 | 1.69 |
+| Doctor search | 3.39 | 2.98 |
+| Manager dashboard | 1.91 | 1.91 |
+| Front Desk | 1.22 | 1.22 |
+| Doctor schedule | 1.36 | 1.36 |
+| Patient appointments | 1.26 | 1.26 |
+
+At 390×844:
+
+| State | Before ratio | After ratio |
+|---|---:|---:|
+| Manager dashboard | 3.40 | 1.00 |
+| Doctor search | 8.16 | 2.39 |
+| Manager directory | 1.74 | 1.74 |
+| Front Desk walk-in | 1.88 | 1.88 |
+| Doctor schedule | 1.98 | 1.98 |
+| Patient dashboard | 2.48 | 2.48 |
+
+## Alignment and overflow
+
+- No page-level horizontal overflow was found.
+- Main route states were free of unintended element overflow.
+- Functional table horizontal scroll remained local to table containers where needed.
+- Screen-reader-only labels are intentionally absolutely positioned and are not visual layout defects.
+- The sidebar decorative role-card pseudo-element contributes internal sidebar scroll size, but no document-level overflow.
+
+## Regression results
+
+- Frontend build: passed
+- Frontend typecheck: passed
+- Frontend tests: 30 files, 131 tests passed
+- Backend tests: 18 files, 268 tests passed
+- PostgreSQL acceptance: passed in the isolated disposable database
+- Lint: unavailable in repository scripts
+
+## Remaining issues
+
+- Populated clinical histories and very large visit lists should receive a future production pagination pass if real data grows beyond the tested synthetic state.
+- Receipt email and external provider delivery remain deployment-dependent; no real email provider was enabled.
+- Browser screenshots and Playwright audit JSON are stored outside source control in the session files directory.
+
+## Focused verification completion - 6 December 2026
+
+### Verification classification
+
+- Reproduced implementation defect: 390 px populated patient appointments overflowed horizontally and its card/action content extended beyond the page.
+- Verified fix: the 390 px patient appointment state remeasured with `scrollWidth == clientWidth`, `hOverflow = 0`, and all three populated cards had `scrollWidth == 364` inside `364 px` client width.
+- Reproduced implementation defect: Manager and doctor directory pagination did not paginate; unbounded 300-record rendering was the root cause.
+- Verified fix: Manager directory now renders 12 rows per page and doctor applications and operational appointments use complete-dataset pagination.
+- Verified fix: doctor search has responsive 2/4/6/9/12-card pages and preserves the current record position across viewport resize where possible.
+- Verified passing: exact authenticated route coverage, no route redirects, 0 page-level horizontal overflow in the measured primary route states.
+- Untested: real provider inbox delivery, production scheduler timing, and hosted deployment behavior.
+
+### Populated database-backed workflows
+
+The isolated PostgreSQL database on `127.0.0.1:55433` contained:
+
+- 300 seeded doctors.
+- Synthetic patient `uiqa.patient2@example.test`.
+- Three future booked appointments.
+- Three occupied past appointments.
+- Seven synthetic medical entries across anamnesis, test, and conclusion categories.
+- Synthetic lab results and treatment data.
+- Pending, Approved, and Rejected doctor application states.
+
+Database-backed browser verification covered:
+
+- Patient `/appointments` populated upcoming/past-style card data and the appointment detail disclosure.
+- Patient `/medical-history` with seven entries, long content, Cyrillic text, categories, and chronological data.
+- Patient `/doctors/:doctorId/schedule` booking layout.
+- Doctor `/doctor/visits/:slotId` This visit/Earlier visits detail.
+- Doctor `/doctor/application` Pending and Rejected states.
+- Front Desk appointments and walk-in with populated appointment statistics.
+
+Remaining interaction states not claimed as passed:
+
+- A complete in-browser cancellation and rescheduling transaction.
+- A complete walk-in registration/check-in/receipt transaction.
+- Qualification document approval/rejection submission dialogs.
+- A real provider receipt-email retry.
+- Complete Manager success/error dialog workflows for all pricing/reference mutations.
+
+### Exact route matrix
+
+Authenticated Chromium contexts measured 1366×768, 1920×1080, 1440×900, 1280×720, 1024×768, 768×1024, and 390×844.
+
+Every tested primary route returned the requested final pathname and its expected authenticated role.
+No route redirected to login or an alternate dashboard during the route assertions.
+
+Representative 1366×768 primary-state ratios:
+
+| Route | State | Ratio | Horizontal overflow |
+|---|---|---:|---:|
+| Manager dashboard | Populated | 2.27 | 0 |
+| Manager users | 301 people, paginated | 1.69 | 0 |
+| Manager doctors | Approved/applications view | 1.48 | 0 |
+| Manager appointments | Populated/empty local state | 1.80 | 0 |
+| Manager pricing | Populated | 1.22 | 0 |
+| Manager statistics | Populated | 2.57 | 0 |
+| Manager reference data | Populated | 3.01 | 0 |
+| Front Desk | Populated appointments | 1.71 | 0 |
+| Front Desk walk-in | Populated | 1.00 | 0 |
+| Doctor application | Approved/Pending/Rejected | 1.08–1.29 | 0 |
+| Doctor practice | Populated | 1.24 | 0 |
+| Doctor schedule | Populated | 1.27 | 0 |
+| Doctor visits | Populated | 1.02 | 0 |
+| Doctor visit detail | This/Earlier visits | 1.63 | 0 |
+| Patient appointments | 3 populated upcoming cards | 1.71 before fix; 1.71 after fix | 78 px before; 0 after |
+| Patient medical history | Seven synthetic entries | 1.11 | 0 |
+| Patient booking schedule | Populated slots | 1.00 | 0 |
+| Patient search | 300-doctor seeded directory | 2.72 | 0 |
+
+Representative 390×844 populated-state ratios:
+
+| Route | Ratio | Horizontal overflow |
+|---|---:|---:|
+| Patient appointments | 3.17 before fix; 3.17 after fix | 78 px before; 0 after |
+| Patient medical history | 1.37 | 0 |
+| Patient booking schedule | 1.32 | 0 |
+| Doctor visit detail | 2.09 | 0 |
+| Front Desk walk-in | 1.88 | 0 |
+| Front Desk appointments | 2.54 | 0 |
+| Manager directory | 1.74 | 0 |
+| Manager dashboard | 4.50 measured in the full matrix | 0 |
+| Manager statistics | 3.56 measured in the full matrix | 0 |
+| Doctor search | 2.05 | 0 |
+
+The full matrix also showed normal routes remained within three viewport heights at primary desktop widths.
+Manager dashboard/statistics and some other 390 px information-dense layouts exceed the 3× mobile budget by design of their broad mobile card stacks; no exact-height action was hidden and primary content remained accessible by vertical scroll.
+
+### Populated state visual review
+
+Screenshots were captured for:
+
+- Patient/doctor/Manager routes at 1366 px and 390 px.
+- Populated doctor visit detail.
+- Populated patient appointments before and after the mobile fix.
+- Populated patient medical history.
+- Populated patient booking schedule.
+- Pending and Rejected doctor application states.
+
+The screenshots show the 390 px appointment card now stacks controls within the content column and no card action or tab strip extends beyond the viewport.
+
+### Spacing and alignment
+
+- No unintended overlap was found in the measured primary route states.
+- 8 px or greater independent component spacing was preserved in the fixed card and pagination changes.
+- Pagination controls use grouped 40 px actions and wrap when needed.
+- Compact appointment facts wrap instead of forcing a long row.
+- The 390 px patient appointment fix uses full-width controls and a single-column action group.
+
+### Final validation
+
+- Frontend build: passed.
+- Frontend typecheck: passed.
+- Frontend tests: 30 files, 132 tests passed.
+- Backend tests against isolated PostgreSQL: 18 files, 268 tests passed.
+- Database acceptance suites: passed in the disposable database.
+- Lint: unavailable because no lint script exists.
+- Mocked provider/AI: not enabled.
+- External provider delivery: not performed.
+
+## Final verification - remaining outliers and transactions
+
+### Latest scroll-budget results
+
+Historical measurements are kept above. The following are the latest rechecks after the final compact-layout fixes:
+
+| Route | Viewport | Before | After latest | Horizontal overflow |
+|---|---|---:|---:|---:|
+| Manager dashboard | 390×844 | 4.50 | 2.50 | 0 |
+| Manager dashboard | 1024×768 | 3.47 | 2.21 | 0 |
+| Manager statistics | 390×844 | 3.56 | 2.86 | 0 |
+| Manager reference data | 1366×768 | 3.01 | 2.25 | 0 |
+| Patient appointments | 390×844 | 3.17 | 1.80 | 0 |
+| Patient appointments | 1366×768 | 1.71 | 2.44 | 0 |
+
+Additional patient appointment measurements:
+
+- 1024×768: 2.423 viewport heights, 0 horizontal overflow.
+- 390×844: 2 cards shown per page, 5 records in three pages.
+
+Final Manager matrix measurements:
+
+| Route | 1366×768 | 1920×1080 | 1440×900 | 1280×720 | 1024×768 | 768×1024 | 390×844 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Dashboard | 2.176 | 1.525 | 1.830 | 2.381 | 2.210 | 2.627 | 2.495 |
+| Statistics | 2.206 | 1.569 | 1.882 | 2.353 | 2.411 | 1.789 | 2.864 |
+| Reference data | 2.246 | 1.597 | 1.917 | 2.396 | 2.232 | 1.721 | 2.367 |
+
+All four named outliers now pass the three-viewport limit. The fixes use pagination, responsive list sizes, compact tablet cards, and secondary disclosures. No content is clipped or hidden to pass the measurement.
+
+### UI fixes
+
+- Patient appointments now use 2 cards per page at mobile widths and 8 at larger widths, with search, sort, totals, and previous/next navigation preserved.
+- Manager workload uses 8 rows per desktop/tablet page and 4 rows per mobile page.
+- Manager statistics moves visits chart and specialty/office breakdown into usable disclosures on compact layouts.
+- Manager reference audit history is compact and paginated to 3 changes.
+- Manager dashboard hides the repeated lower "new users/doctors" grid only at compact widths; both directories remain available through sidebar and header navigation.
+
+### Database-backed browser transactions
+
+Verified against the isolated local PostgreSQL database:
+
+- Booking: a synthetic patient completed the 4-step booking flow and a booked appointment appeared after `/appointments` reload.
+- Reschedule: the appointment was moved from 11:00–11:30 to 11:30–12:00 and the new slot appeared after reload.
+- Cancellation: an appropriate booked appointment was cancelled through the two-step dialog, the deferred request completed, and `/appointments` reloaded in the Cancelled view.
+- Conflict: a concurrent API booking was used to make the original slot unavailable. The UI visibly showed “That time was just taken / Choose another available time,” retained the distinctive visit reason and confirmed-details checkbox after the competitor request, and allowed a replacement slot to be booked and reloaded. The original remained owned by the competitor and the patient received exactly one replacement booking.
+- Front Desk walk-in: existing IIN `881230500714` reused `uiqa.fd-walkin@example.test`, a 21:56 slot became checked in within the existing short-notice rule, and the walk-in receipt was created.
+- Front Desk repeated check-in: the occupied row showed a Receipt action and no Check-in action.
+- Receipt: a dialog opened for the exact synthetic walk-in row and exposed Download PDF, Print receipt, and Retry receipt email controls.
+- Manager qualification: a generated readable jsPDF preview opened, then one Pending doctor was approved and a separate Pending doctor was rejected with stored feedback.
+- Manager pricing: a new 25,000 KZT consultation price was created, appeared after reload, and remained visible under effective pricing.
+- Manager reference: `UI QA Specialty` was created, contextual feedback appeared, and persisted after reload. Re-adding it produced contextual error feedback while preserving the input.
+
+### Form failure and dialog behavior
+
+- Duplicate category submission retained the entered name and showed contextual feedback beside the category form.
+- Receipt dialog contained PDF/download/print/retry actions and was keyboard/dismissal operable in the existing component.
+- Cancellation and qualification dialogs use focus restoration/focus containment patterns present in the existing components.
+
+### Remaining untested or blocked states
+
+- Real external provider email inbox delivery remains blocked by the scoped no-provider requirement.
+- Hosted reminder scheduler timing remains a deployment check.
+- Mobile PDF download at 390×844 was executed and produced the same non-empty 186798-byte PDF as the 1366×768 download.
+- Complete browser-size Manager approval/rejection was exercised at 1366×768; 390×844 dialog checks were not repeated for every mutation.
+- The deferred cancellation timer was verified by waiting beyond its timer and reloading.
+
+### Final validation
+
+- Frontend build: passed.
+- Frontend typecheck: passed.
+- Frontend tests: 30 files, 132 tests passed.
+- Previous database-backed backend suite: 268 backend tests passed on the isolated PostgreSQL database.
+- Final frontend-only and UI layout changes do not change backend contracts or Prisma schema.
+- Lint: unavailable because no lint script exists.
+
+## Three-item focused completion
+
+### 1. Mobile AI launcher
+
+Verified with the current implementation at 390×844 before and after the fix:
+
+- Before: launcher bounds were x=318–374, y=772–828; the first View details button bounds were x=27–363, y=765–805. The boxes intersected.
+- After: launcher bounds were x=322–374, y=776–828. The mobile View details button is constrained to x=27–291, leaving a 31 px launcher gutter.
+- Expanded appointment details at 390×844: 4 appointment-action controls were checked; no control intersected the launcher.
+- Assistant open/close was verified at 390×844 and 1366×768.
+- At 1366×768: launcher x=1278–1334, y=680–736; 10 visible appointment controls were checked and no intersection was found.
+- Screenshot evidence:
+  - Before 390: `ai-launcher-before-390.png`
+  - After 390 collapsed: `ai-launcher-after-390.png`
+  - After 390 expanded: `ai-launcher-after-390-expanded.png`
+  - After 1366: `ai-launcher-after-1366.png`
+
+Fix: mobile appointment action groups reserve a 72 px right gutter and the appointment page adds 96 px bottom safe padding. The assistant is 52 px on mobile, and its panel is constrained to the mobile viewport. No AI provider or business logic changed.
+
+### 2. Booking conflict recovery
+
+Verified with database-backed synthetic data and separate browser/API sessions:
+
+- Competitor response: HTTP 201, booking reference `HP-XFGYSR1G`.
+- UI visibly showed “That time was just taken” and “Choose another available time” after the original slot was submitted.
+- Original slot remained owned by `uiqa.competitor@example.test`.
+- Replacement slot was owned by `uiqa.patient2@example.test` with visit purpose `FINAL-CONFLICT-RETENTION-TEST`.
+- Visit reason `DISTINCTIVE-QA-CONFLICT-REASON` and `FINAL-CONFLICT-RETENTION-TEST` were retained after selecting replacement slots.
+- Persisted checks:
+  - Patient original-slot duplicate count: 0
+  - Patient replacement-slot count: 1
+  - Competitor original booking remained intact
+- Screenshot evidence: `booking-conflict-final-replacement.png`
+
+No application code change was required for this booking flow; current parent state, slot refresh, 409 handling, and replacement selection already preserve and complete the recovery correctly.
+
+### 3. Receipt PDF download
+
+Verified with the exact synthetic walk-in receipt `HP-X0PDWZ5R` at both 1366×768 and 390×844:
+
+- Browser download event succeeded for `HappyPatient-receipt-HP-X0PDWZ5R.pdf`.
+- Download size: 186798 bytes at both viewports.
+- Existing pdfjs-dist parsed 1 page at both sizes.
+- Extracted text confirmed:
+  - Receipt reference `HP-X0PDWZ5R`
+  - Patient `FrontDesk Synthetic`
+  - Doctor `Dr. Aibek Akhmetov`
+  - Specialty `Cardiology`
+  - Office `Office 101`
+  - Appointment `06/12/2026 21:56–22:26`
+  - Status `Checked in`
+- Persisted receipt count for slot `cmxc2jeg20002ts8mx0pdwz5r`: 1
+- Persisted status: `OCCUPIED`
+- Check-in timestamp remained `2026-12-06T16:44:06.385Z`
+- Download did not add another receipt or change check-in state.
+- Files:
+  - `receipt-1366.pdf`
+  - `receipt-390.pdf`
+  - `receipt-download-1366.png`
+  - `receipt-download-390.png`
+
+### Focused validation
+
+- Focused frontend tests: 5 files, 29 tests passed.
+- Frontend build: passed.
+- Frontend typecheck: passed.
+- Backend schema/API contracts were not changed.
