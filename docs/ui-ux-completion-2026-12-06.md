@@ -565,3 +565,88 @@ All browser requests in this focused pass used synthetic session identities and 
 - Complete frontend suite after the fixture fix: 30 files passed; 134 tests passed, 0 failed, 0 skipped.
 - Frontend typecheck: passed. Production build: passed.
 - `git diff --check`: passed after the final test and report changes.
+
+## Current follow-up: booking assistant and compact Manager search
+
+These are checks performed in the current follow-up and supersede earlier assistant-placement measurements. The browser used synthetic intercepted API responses; no live account or database transaction was involved.
+
+- Kept the optional assistant in document flow on booking confirmation as well as patient appointments, so its launcher cannot cover appointment actions or confirmation guidance. No provider or assistant behavior changed.
+- At `/book/doctor-1`, completed the synthetic booking flow and verified the assistant opens and closes at 1366×768 and 390×844, including after scrolling to the page end. The launcher was fully visible at the end of the page and remained separated from booking content by 32 px at desktop and 24 px on mobile.
+- Current confirmation-page ratios: 1264/768 = 1.65 at 1366×768; 2163/844 = 2.56 at 390×844. Horizontal overflow was 0 px at both widths. The bottom-scroll browser check confirmed the launcher rectangle remained within the viewport.
+- Captured and visually inspected the current booking confirmation at both widths. Evidence is in the session files directory `/Users/alikhansagyn/.copilot/session-state/88bff000-4537-42f0-9ff4-51aa70b0fd73/files`: `booking-success-1366-top-viewport.png`, `booking-success-1366-bottom-viewport.png`, `booking-success-390-top-viewport.png`, and `booking-success-390-bottom-viewport.png`. Screenshots contain synthetic patient and appointment data.
+- Shortened the Manager appointment search placeholder to “Name, doctor or purpose”; updated its existing test to select the field by accessible name instead of the old placeholder.
+- Added a Manager directory regression test verifying that an internal walk-in email placeholder is not exposed as a contact link and that doctor specialty/verification details remain grouped in the directory.
+- The first full frontend run after shortening the placeholder found one stale placeholder-based test assertion (140 passed, 1 failed). Updated that assertion; the subsequent complete run passed: 33 test files, 141 tests passed, 0 failed, 0 skipped.
+- Focused backend route regression: 1 file, 105 tests passed, 0 failed, 0 skipped.
+- Frontend production build: passed. Frontend typecheck: passed. `git diff --check`: passed after this report update.
+- The live API, database persistence, and provider delivery were not part of this visual verification. No lint script is defined.
+
+## Focused follow-up: Profile spacing, hosted doctor count, and booking confirmation (7 December 2026)
+
+This follow-up addresses only the three gaps named in the latest request. Its browser runs used synthetic patient/doctor data and intercepted local API responses, except for the one read-only public doctor-directory GET described below. It did not repeat the wider audit or the earlier database-backed transactions.
+
+### Profile cards and practice feedback
+
+- Reproduced the Profile issue: the Professional information and Personal information cards had a measured 0 px border-to-border gap at both 1366×768 and 390×844.
+- Added a Profile-scoped 16 px gap between adjacent information cards. Re-measured after the change: 16 px at 1366×768 and 16 px at 390×844; document horizontal overflow was 0 px at both sizes.
+- Removed the nested check icon from “Address saved”; `ActionFeedback` already renders its status icon. The practice-page regression now asserts there is exactly one SVG icon in this feedback.
+- Captured and visually inspected the separated cards at both sizes: `profile-card-spacing-1366.png` and `profile-card-spacing-390.png` in the session files directory.
+
+### Hosted 300-versus-3 observation
+
+**Confirmed in this follow-up**
+
+- The hosted frontend is `https://happypatient-f.onrender.com`. Its currently served JavaScript bundle configures the API target as `https://happypatient.onrender.com/api`; source defaults to `VITE_API_URL` or `/api`.
+- A read-only, unauthenticated `GET https://happypatient.onrender.com/api/doctors?timeZone=Asia%2FAlmaty` returned HTTP 200 and JSON with `doctors.length === 3`. The request had only `timeZone=Asia/Almaty`; it had no `q`, category, city, office, availability, or time-of-day filter. This is the current API response count, not a local/mock count.
+- The current Search page constructs that same default query: only `timeZone=Asia/Almaty` is set when no filters are selected. Its browser bundle calls the API directly; the count of three is already present in the API response, not caused by client-side pagination.
+- The backend `/doctors` route returns the result of an unpaginated Prisma `findMany`. It requires `verificationStatus: APPROVED`, an active category, and an eligible location (an assigned location or a city still active in the location directory); it excludes inactive office IDs. Optional search, category, city, office, availability, and time-of-day parameters add further filters. Availability/time-of-day checks require future free slots; neither was sent in the observed request.
+
+**Historical evidence and unresolved cause**
+
+- An earlier assistant report recorded “302 database records; 301 approved; 300 live API matches,” but did not preserve the request URL/query string, response, database identity, or per-record eligibility state. Those historical numbers cannot be verified as the hosted database or assumed to describe the same request/build as the current GET.
+- The current public endpoint returns three. The route proves that eligibility filtering happens server-side, but without authorized access to the hosted database we cannot identify which records are present, their approval/category/location/office status, whether only three currently satisfy the filters, or whether the hosted dataset/build changed since the historical 300 observation. We did not access or modify the hosted database.
+- It is therefore confirmed that the current default public API response is three and that the previous report recorded 300; attributing the difference to eligibility, deployment/data changes, or a different historical target remains a hypothesis until the hosted database and original request details are available.
+
+### Immediate booking-success visibility
+
+- Reproduced a real UI defect using a synthetic intercepted booking at 390×844. The patient reached the final action from `scrollY=652`; before the fix, after success the focused “Booking details” heading left the page title at y=−566, behind/outside the viewport, and the success banner at y=−228. The “Appointment confirmed” heading was not visible.
+- Changed success focus to the confirmation `<h1>`, prevented focus from performing an uncontrolled scroll, and scrolled it into view immediately with a sticky-header offset. The scroll is instant (no animation, including when reduced motion is requested).
+- After the fix, the same mobile flow began from `scrollY=652`; immediately after success the page was at `scrollY=4`, the title was y=82 below the sticky header bottom at y=74, and the confirmation banner began at y=369 within the 844 px viewport. At 1366×768, the title was y=90 below the 74 px header and the banner began at y=259.
+- Repeated the mobile scenario with `prefers-reduced-motion: reduce`: the confirmation title remained visible at y=82. In the separate normal-motion run, the immediate screenshot was captured first; only afterward was the page explicitly scrolled to and verified at `scrollY=0` for the page-top screenshot (header top y=0). This distinguishes the immediate post-submit viewport from the explicit page-top capture.
+- Current screenshots, visually inspected: `booking-success-immediate-390-after-fix.png`, `booking-success-true-top-390-after-fix.png`, `booking-success-immediate-1366-after-fix.png`, and `booking-success-true-top-1366-after-fix.png` in the session files directory. Booking responses were mocked, so this run proves UI focus/scroll behavior, not persistence.
+
+### Regression results and original-brief status
+
+- Focused Profile/practice/booking tests: 3 files, 17 passed, 0 failed, 0 skipped.
+- Full frontend suite: 33 files, 141 passed, 0 failed, 0 skipped.
+- Frontend production build (including TypeScript project build): passed.
+- This follow-up does **not** certify the original US01–US30 audit or re-run its seven-viewport route matrix and transaction set. Earlier sections record historical browser/database checks and explicitly list remaining untested workflows; treat those as historical evidence, not checks repeated here. This follow-up’s live browser coverage was limited to the two Profile card layouts and synthetic booking confirmation at desktop/mobile sizes. Manager, Front Desk, medical-history, qualification, pricing, receipt, and other original workflows were not re-exercised here. External email and hosted scheduler delivery remain deployment checks. No full-completion claim is made.
+
+## Doctor Profile identity and practice-address workflow - current follow-up
+
+### Changes
+
+- The doctor identity card now presents Specialty and the complete saved practice address as labelled, wrapping text. The duplicate Professional information card and its Manage/View actions are removed; the Personal information card and its editing behavior remain. Practice address and Verification remain available as Profile tabs.
+- The Practice address tab is view-first: saved hierarchical and custom addresses show their available fields before editing; doctors without an address see an empty state. Change/Add opens the same inline editor with saved values and address mode prefilled. Cancel discards the draft without a request, failed saves retain it with inline error feedback, and success returns to the saved card while updating the identity summary in place.
+- Editor focus now respects the sticky header through a scoped `scroll-margin-top` rule.
+- This Profile follow-up did not alter the backend, schema, API contract, booking, or business rules. Existing bookings’ recorded locations were not edited.
+
+### Verification performed now
+
+- At 1366×768 with synthetic API responses, the hierarchical saved card showed City, Clinic, Floor, Office, and Street address. The editor prefilled all four hierarchy selectors (`Almaty`, `Central Clinic`, `Floor 2`, `Room 204`). Cancel caused zero update requests and returned focus to Change address.
+- A replacement hierarchy (`Astana`, `North Clinic`, `Floor 1`, `Room 105`) was submitted against a synthetic failure, which showed an inline error and retained all four values. Retrying succeeded; the card showed the new address and “Address saved,” and the upper Profile summary updated without refresh. The mock observed two update requests (one failed, one successful); this verifies frontend handling, not database persistence.
+- At 390×844, a long private-practice address wrapped in both the identity summary and address card; the card labelled City, Practice, Street address, and Office / room. The no-address empty state opened with blank editor fields. On mobile, the empty-state editor heading was at y=255 below the 74 px sticky header; Cancel restored focus to the visible Add practice address action at y=120 and issued zero update requests. The saved-address editor focus target was at y=152 on desktop and y=94 on mobile, both below the same header. After desktop Cancel, focus returned to the visible Change address button.
+- Document width matched each viewport (1366 and 390 px), with no horizontal scrolling. Measured document height was 1268/768 = 1.65 viewports on desktop and 2091/844 = 2.48 on mobile. Address-card label/value spacing was 16 px on desktop and 8 px on mobile; card rows wrapped without horizontal overflow.
+- Captured and visually inspected current-state screenshots in the session files directory: `profile-practice-saved-viewport-1366.png`, `profile-practice-editor-focus-desktop-1366.png`, `profile-practice-editor-focus-mobile-390.png`, `profile-practice-empty-editor-focus-mobile-390.png`, `profile-practice-error-after-focus-fix-1366.png`, `profile-practice-success-after-focus-fix-1366.png`, `profile-practice-long-custom-mobile-390.png`, and `profile-practice-address-card-mobile-390.png`.
+- Focused frontend tests: 2 files, 9 passed, 0 failed. Frontend typecheck and production build passed. `git diff --check` passed.
+
+### Limits
+
+- The browser used synthetic intercepted responses; no live QA database write or persisted address change was performed. Existing appointment locations were not changed or independently queried. The check covered 1366×768 and 390×844, not every viewport or unrelated workflow.
+
+## Main publication verification (7 December 2026)
+
+- Re-ran the complete frontend suite after the Profile follow-up: 33 files, 143 tests passed.
+- Re-ran backend route regression: 105 tests passed.
+- Root production build passed for backend and frontend. `git diff --check` passed.
+- Hosted doctor-count diagnosis remains unresolved; these checks do not establish production persistence.

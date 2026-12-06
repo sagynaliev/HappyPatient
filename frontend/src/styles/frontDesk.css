@@ -17,6 +17,16 @@
 @media (max-width: 600px) { .fdk-toolbar { align-items: stretch; } .fdk-status-filter { width: 100%; justify-content: space-between; } .fdk-specialty, .fdk-specialty select { width: 100%; } }
 
 /* Day picker, Today, status chips and specialty share one 42px height. */
-.fdk-day input, .fdk-day-step, .fdk-today, .fdk-specialty select { box-sizing: border-box; height: 42px; min-height: 42px; }
-.fdk-specialty select { padding-left: 12px; border-radius: 10px; color: #0f172a; }
-.fdk-status-filter { box-sizing: border-box; height: 42px; align-items: center; }
+.fdk-day input, .fdk-day-step, .fdk-today, .fdk-status-filter { box-sizing: border-box; height: 46px; min-height: 46px; }
+.fdk-specialty { min-width: 190px; max-width: 260px; }
+.fdk-toolbar .fdk-specialty .ss-field { margin: 0; }
+.fdk-specialty .ss-control { box-sizing: border-box; height: 46px; }
+.fdk-specialty .ss-control input { height: 44px; }
+.fdk-status-filter { align-items: center; }
+.fdk-status-filter button { min-height: 36px; }
+.fdk-filter-error { margin: 8px 0 0; color: #991b1b; font-size: 12px; line-height: 1.5; }
+.fdk-filter-error button { min-height: 36px; margin-left: 4px; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+@media (max-width: 600px) {
+  .fdk-specialty { width: 100%; max-width: none; }
+  .fdk-toolbar .fdk-specialty .ss-field { width: 100%; }
+}
