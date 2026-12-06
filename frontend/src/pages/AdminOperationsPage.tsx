@@ -1,9 +1,10 @@
-import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
+import { FormEvent, Fragment, ReactNode, useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import ManagerPricingPage from './ManagerPricingPage';
 import { DoctorOffices, LocationColumns, RefLocation } from '../components/ReferenceLocations';
 import { AdminStat } from '../components/AdminStat';
 import { Icon } from '../components/Icons';
+import { ActionFeedback } from '../components/ActionFeedback';
 import '../styles/adminOperations.css';
 
 type Kind = 'visit'|'treatment';
@@ -33,6 +34,9 @@ function BusinessOperations({view}:{view:'pricing'|'statistics'|'reference'}) {
   const [workloadSort,setWorkloadSort]=useState<'bookedMinutes'|'utilization'|'doctorName'>('bookedMinutes');
   const [categoryName,setCategoryName]=useState('');
   const [editingCategory,setEditingCategory]=useState<Category|null>(null);
+  const [categoryBusy,setCategoryBusy]=useState(false);
+  const [categoryError,setCategoryError]=useState('');
+  const [categoryNotice,setCategoryNotice]=useState<{id:string;message:string;error?:boolean}|null>(null);
 
   const load=useCallback(async()=>{
     setBusy(true);setError('');
@@ -51,9 +55,31 @@ function BusinessOperations({view}:{view:'pricing'|'statistics'|'reference'}) {
   },[view,from,to,period]);
   useEffect(()=>{void load()},[load]);
 
-  async function saveCategory(event:FormEvent){event.preventDefault();try{await api(editingCategory?'/manager/reference/categories/'+encodeURIComponent(editingCategory.id):'/manager/reference/categories',{method:editingCategory?'PATCH':'POST',body:JSON.stringify({name:categoryName})});setCategoryName('');setEditingCategory(null);await load();}catch{setError('Category could not be saved. It may already exist.');}}
-  async function toggleCategory(item:Category){if(!window.confirm((item.active?'Deactivate':'Reactivate')+' '+item.name+'? '+item._count.doctors+' doctor profiles are linked.'))return;try{await api('/manager/reference/categories/'+encodeURIComponent(item.id),{method:'PATCH',body:JSON.stringify({active:!item.active})});await load();}catch{setError('Category could not be updated.');}}
-  function editCategory(item:Category){setEditingCategory(item);setCategoryName(item.name);}
+  async function saveCategory(event:FormEvent) {
+    event.preventDefault();setCategoryBusy(true);setCategoryError('');setCategoryNotice(null);
+    const name=categoryName.trim();
+    try {
+      const {category}=await api<{category:Category}>(editingCategory?'/manager/reference/categories/'+encodeURIComponent(editingCategory.id):'/manager/reference/categories',{method:editingCategory?'PATCH':'POST',body:JSON.stringify({name})});
+      setCategories(current=>[...current.filter(item=>item.id!==category.id),{...category,_count:current.find(item=>item.id===category.id)?._count??{doctors:0}}].sort((a,b)=>a.name.localeCompare(b.name)));
+      const message=editingCategory?'Category renamed to '+name+'.':name+' added to doctor categories.';
+      setCategoryName('');setEditingCategory(null);await load();
+      setCategoryNotice({id:category.id,message});
+    } catch(caught) {setCategoryError(caught instanceof Error?caught.message:'Category could not be saved. Please retry.');}
+    finally {setCategoryBusy(false);}
+  }
+  async function toggleCategory(item:Category) {
+    if(!window.confirm((item.active?'Deactivate':'Reactivate')+' '+item.name+'? '+item._count.doctors+' doctor profiles are linked.'))return;
+    setCategoryBusy(true);setCategoryNotice(null);
+    try {
+      await api('/manager/reference/categories/'+encodeURIComponent(item.id),{method:'PATCH',body:JSON.stringify({active:!item.active})});
+      await load();setCategoryNotice({id:item.id,message:item.name+(item.active?' deactivated. It is hidden from doctor search.':' reactivated. Patients can find it in doctor search.')});
+    } catch(caught) {setCategoryNotice({id:item.id,message:caught instanceof Error?caught.message:'Category could not be updated.',error:true});}
+    finally {setCategoryBusy(false);}
+  }
+  function editCategory(item:Category) {
+    setEditingCategory(item);setCategoryName(item.name);setCategoryError('');setCategoryNotice(null);
+    requestAnimationFrame(()=>document.getElementById('ad-category-name')?.focus());
+  }
 
   const title={pricing:'Pricing rules',statistics:'Visit statistics',reference:'Reference data'}[view];
   const maxVisits=Math.max(1,...(stats?.timeSeries??[]).map(item=>item.visits));
@@ -112,11 +138,13 @@ function BusinessOperations({view}:{view:'pricing'|'statistics'|'reference'}) {
         <button type="button" role="tab" aria-selected={tab==='locations'} aria-pressed={tab==='locations'} onClick={()=>setTab('locations')}>Clinic places</button>
         <button type="button" role="tab" aria-selected={tab==='doctors'} aria-pressed={tab==='doctors'} onClick={()=>setTab('doctors')}>Doctor offices</button>
       </div>
-      {tab==='categories'&&<section className="admin-panel ad-panel">
+      {tab==='categories'&&<section className="admin-panel ad-panel ad-reference-categories" aria-label="Doctor categories">
         <div className="admin-panel-header"><div><h2>Doctor categories</h2><p className="ad-muted">{categories.filter(item=>item.active).length} active · inactive ones are hidden from doctor search</p></div>
-          <form className="ad-inline-form" onSubmit={saveCategory}><label className="sr-only" htmlFor="ad-category-name">{editingCategory?'Edit category':'New category'}</label><input id="ad-category-name" value={categoryName} onChange={e=>setCategoryName(e.target.value)} minLength={2} maxLength={80} required placeholder={editingCategory?'Category name':'New category name'}/><button className="ad-button" type="submit">{editingCategory?'Save':'Add category'}</button>{editingCategory&&<button className="ad-button ad-button-outline" type="button" onClick={()=>{setEditingCategory(null);setCategoryName('')}}>Cancel</button>}</form>
+          <div className="ad-category-form"><form className="ad-inline-form" onSubmit={saveCategory}><label className="sr-only" htmlFor="ad-category-name">{editingCategory?'Edit category':'New category'}</label><input id="ad-category-name" value={categoryName} onChange={event=>{setCategoryName(event.target.value);setCategoryError('');}} minLength={2} maxLength={80} required placeholder={editingCategory?'Category name':'New category name'} disabled={categoryBusy}/><button className="ad-button" type="submit" disabled={categoryBusy}>{categoryBusy?'Saving…':editingCategory?'Save':'Add category'}</button>{editingCategory&&<button className="ad-button ad-button-outline" type="button" disabled={categoryBusy} onClick={()=>{setEditingCategory(null);setCategoryName('');setCategoryError('');}}>Cancel</button>}</form>
+          {categoryError&&<ActionFeedback variant="error">{categoryError}</ActionFeedback>}</div>
         </div>
-        <div className="table-wrap"><table className="admin-table"><thead><tr><th>Category</th><th>Doctors</th><th>Status</th><th aria-label="Actions"/></tr></thead><tbody>{categories.map(item=><tr key={item.id} className={item.active?undefined:'is-ended'}><td><span className="ad-cell-with-badge"><Badge text={item.name[0]?.toUpperCase()??'?'} tone={item.active?'violet':'grey'}/><strong>{item.name}</strong></span></td><td>{plural(item._count.doctors,'doctor')}</td><td>{item.active?<span className="admin-status admin-status-active ad-dot">Active</span>:<span className="admin-status admin-status-muted ad-dot">Inactive</span>}</td><td className="ad-row-actions"><button className="ad-mini" type="button" onClick={()=>editCategory(item)}>Edit</button><button className={`ad-mini${item.active?' is-danger':''}`} type="button" onClick={()=>void toggleCategory(item)}>{item.active?'Deactivate':'Reactivate'}</button></td></tr>)}</tbody></table></div>
+        {categoryNotice&&!categories.some(item=>item.id===categoryNotice.id)&&<div className="ad-category-feedback"><ActionFeedback variant={categoryNotice.error?'error':'success'} onDismiss={()=>setCategoryNotice(null)}>{categoryNotice.message}</ActionFeedback></div>}
+        <div className="table-wrap"><table className="admin-table"><thead><tr><th>Category</th><th>Doctors</th><th>Status</th><th aria-label="Actions"/></tr></thead><tbody>{categories.map(item=><Fragment key={item.id}><tr className={item.active?undefined:'is-ended'}><td><span className="ad-cell-with-badge"><Badge text={item.name[0]?.toUpperCase()??'?'} tone={item.active?'violet':'grey'}/><strong>{item.name}</strong></span></td><td>{plural(item._count.doctors,'doctor')}</td><td>{item.active?<span className="admin-status admin-status-active ad-dot">Active</span>:<span className="admin-status admin-status-muted ad-dot">Inactive</span>}</td><td className="ad-row-actions"><button className="ad-mini" type="button" disabled={categoryBusy} onClick={()=>editCategory(item)}>Edit</button><button className={'ad-mini'+(item.active?' is-danger':'')} type="button" disabled={categoryBusy} onClick={()=>void toggleCategory(item)}>{item.active?'Deactivate':'Reactivate'}</button></td></tr>{categoryNotice?.id===item.id&&<tr className="ad-category-feedback-row"><td colSpan={4}><ActionFeedback variant={categoryNotice.error?'error':'success'} onDismiss={()=>setCategoryNotice(null)}>{categoryNotice.message}</ActionFeedback></td></tr>}</Fragment>)}</tbody></table></div>
       </section>}
       {tab==='locations'&&<LocationColumns locations={locations} onSaved={load}/>}
       {tab==='doctors'&&<DoctorOffices doctors={referenceDoctors} locations={locations} onSaved={load}/>}
