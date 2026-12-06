@@ -10,13 +10,16 @@ describe('registration validation', () => {
     expect(() => registrationSchema.parse({ ...base, iin: '12345678901' })).toThrow();
     expect(() => registrationSchema.parse({ ...base, iin: '12345678901a' })).toThrow();
   });
-  it('verifies the IIN birth date and check digit', () => {
+  it('verifies the IIN check digit without treating its digits as a birth date', () => {
     const base = { email: 'a@b.com', password: 'password123', firstName: 'A', lastName: 'B', phone: '+7 700 123 45 67' };
     expect(isValidIin('990101300122')).toBe(true);
     expect(isValidIin('950515400569')).toBe(true);
     expect(isValidIin('990101300123')).toBe(false); // wrong check digit
-    expect(isValidIin('123456789012')).toBe(false); // month 34
-    expect(isValidIin('990231300122')).toBe(false); // 31 February
+    expect(isValidIin('123456789013')).toBe(true); // valid check digit, no inferred birth date
+    expect(registrationSchema.parse({ ...base, iin: '123456789013' }).iin).toBe('123456789013');
+    expect(isValidIin('123456789012')).toBe(false); // wrong check digit
+    expect(isValidIin('000000000000')).toBe(false); // empty placeholder
+    expect(isValidIin('990231300122')).toBe(false); // wrong check digit
     expect(() => registrationSchema.parse({ ...base, iin: '123456789012' })).toThrow();
   });
   it('requires a valid phone number', () => {

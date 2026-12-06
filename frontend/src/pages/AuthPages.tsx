@@ -2,7 +2,7 @@ import { FormEvent, ReactNode, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { ApiError, authApi } from "../lib/api";
-import { isValidIin, isValidPhone } from "../lib/iin";
+import { getIinError, isValidPhone } from "../lib/iin";
 import { toast } from "../lib/toast";
 
 type FieldErrors = Record<string, string>;
@@ -218,8 +218,10 @@ export function Register() {
                 : "IIN is required.";
       }
     });
-    if (payload.iin && !/^\d{12}$/.test(String(payload.iin))) next.iin = "IIN must contain exactly 12 digits.";
-    else if (payload.iin && !isValidIin(String(payload.iin))) next.iin = "Enter a valid IIN.";
+    if (payload.iin) {
+      const iinError = getIinError(String(payload.iin));
+      if (iinError) next.iin = iinError;
+    }
     if (payload.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(payload.email))) next.email = "Enter a valid email address.";
     if (payload.phone && !isValidPhone(String(payload.phone))) next.phone = "Enter a valid phone number.";
     if (String(payload.password || "").length < 8) next.password = "Password must contain at least 8 characters.";
