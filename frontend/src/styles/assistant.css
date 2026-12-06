@@ -177,6 +177,21 @@
 .hp-assistant-card-done svg { flex: none; margin-top: 1px; }
 .hp-assistant-card-error { margin: 0; color: var(--status-error); font-size: 0.8rem; }
 
+@media (max-width: 640px) {
+  .hp-assistant {
+    right: 16px;
+    bottom: 16px;
+  }
+  .hp-assistant-panel {
+    width: min(360px, calc(100vw - 32px));
+    height: min(560px, calc(100vh - 112px));
+  }
+  .hp-assistant-launcher {
+    width: 52px;
+    height: 52px;
+  }
+}
+
 .hp-assistant-input {
   display: flex;
   align-items: flex-end;

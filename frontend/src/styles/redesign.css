@@ -727,3 +727,143 @@ button.bk-vstep-row:focus-visible { outline: 2px solid var(--primary); outline-o
 /* Walk-in: email and phone one under the other; the visit purpose fills the rest of the column, so the button lines up with the doctor list. */
 .fdk-walkin-layout .fdk-purpose textarea { min-height: 88px; }
 .front-desk-page .front-desk-two.is-stacked { grid-template-columns: minmax(0, 1fr); }
+
+.hp-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: 13px; }
+.hp-pagination > div { display: flex; align-items: center; gap: 10px; }
+.hp-pagination .ad-mini { min-height: 40px; }
+
+/* Shared responsive and scroll safeguards */
+html, body, #root { max-width: 100%; }
+img, svg, video, canvas { max-width: 100%; }
+.hp-main, .hp-content, .dw-page, .ad-page, .front-desk-page,
+.patient-appointments-container, .fd-container, .bk-container { min-width: 0; }
+.hp-nav { gap: 8px; }
+.hp-nav-group { gap: 8px; }
+.hp-content { padding: 16px 24px 32px; }
+.dw-page, .ad-main, .admin-main { gap: 16px; }
+.dw-summary { gap: 16px; }
+.dw-layout { gap: 16px; }
+.dw-grid-scroll { max-height: 520px; }
+.ad-ops .ad-panel, .admin-panel { gap: 16px; }
+.ad-ops { gap: 16px !important; }
+.fdk-walkin-layout .fdk-walkin { min-height: 420px; }
+
+@media (max-width: 960px) {
+  .auth-layout { width: 100%; grid-template-columns: minmax(0, 1fr); }
+  .auth-story { display: none; }
+  .auth-main { justify-items: center; min-height: calc(100vh - 68px); padding: 24px 16px; }
+  .auth-card { max-width: 510px; }
+  .hp-content { padding: 16px; }
+  .dw-layout, .dw-dash-grid, .dw-dash-top { grid-template-columns: minmax(0, 1fr); }
+  .dw-side { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .fd-grid { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .ad-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bk-layout, .pa-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 600px) {
+  .hp-content { padding: 12px 12px 24px; }
+  .auth-layout { width: 100%; }
+  .auth-main { align-content: start; padding: 16px 12px 24px; }
+  .auth-card { padding: 24px 16px; border-radius: 18px; }
+  .two-col { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .field { margin: 12px 0; }
+  .form-row { flex-wrap: wrap; gap: 8px; }
+  .dw-page { gap: 12px; }
+  .dw-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dw-summary > div { min-width: 0; }
+  .dw-head h1, .ad-head h1 { font-size: 28px; }
+  .dw-layout { gap: 12px; }
+  .dw-side { grid-template-columns: minmax(0, 1fr); }
+  .dw-visit-info { gap: 12px; }
+  .dw-info-group dl { gap: 12px; }
+  .ad-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-tools { gap: 8px; }
+  .front-desk-page { width: min(100% - 24px, 1440px); }
+  .fdk-banner { padding: 20px 16px; }
+  .fdk-walkin-layout .fdk-walkin { padding: 16px 12px; }
+  .fdk-walkin-layout .fdk-walkin .front-desk-form { column-gap: 16px; }
+  .fd-grid { grid-template-columns: minmax(0, 1fr); }
+  .patient-appointment-card { padding: 14px; }
+  .patient-appointment-facts { gap: 8px; }
+  .bk-layout { gap: 16px; }
+  .bk-action-bar { bottom: 8px; }
+}
+
+/* Populated patient appointments: keep tabs and action rows inside the 390px content column. */
+@media (max-width: 640px) {
+  .patient-appointments-page,
+  .patient-appointments-container,
+  .pa-layout,
+  .pa-main,
+  .patient-appointments-grid,
+  .patient-appointment-card,
+  .pa-body {
+    min-width: 0;
+    width: 100%;
+  }
+  .patient-appointment-tabs {
+    width: 100%;
+  }
+  .patient-appointment-tabs button {
+    flex: 1 1 0;
+    justify-content: center;
+    min-width: 0;
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+  .patient-appointment-card {
+    overflow: visible;
+  }
+  .patient-appointment-facts,
+  .patient-appointment-facts > div,
+  .patient-appointment-actions,
+  .patient-appointment-actions .button {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .patient-appointment-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .patient-appointment-actions .button {
+    width: 100%;
+  }
+  .patient-appointment-hint {
+    width: 100%;
+  }
+  .pa-side { display: none; }
+  .pa-layout { grid-template-columns: minmax(0, 1fr); }
+  .patient-appointments-heading { margin-bottom: 16px; }
+  .patient-appointment-tabs { margin-bottom: 12px; }
+  .patient-appointments-page { padding-bottom: 96px; }
+  .patient-appointment-actions {
+    padding-right: 72px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .ad-manager-dashboard .ad-grid-even { display: none; }
+}
+
+.ad-mobile-secondary { margin: 0; }
+.ad-mobile-secondary > summary { min-height: 44px; display: flex; align-items: center; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--primary-deep); font-weight: 600; cursor: pointer; }
+.ad-mobile-secondary[open] > summary { margin-bottom: 12px; }
+.ad-reference-audit { display: block; }
+.ad-reference-audit > summary { list-style: none; cursor: pointer; }
+.ad-reference-audit > summary::-webkit-details-marker { display: none; }
+.ad-reference-audit > summary span { display: grid; gap: 2px; }
+.ad-reference-audit > summary small { color: var(--text-secondary); font-size: 12.5px; font-weight: 400; }
+.ad-reference-audit:not([open]) > :not(summary) { display: none; }
+
+@media (max-width: 640px) {
+  .ad-manager-dashboard .ad-grid-even { display: none; }
+  .ad-page.ad-page .ad-head { margin-bottom: 8px; }
+  .ad-page.ad-page .ad-head-actions { width: 100%; }
+  .ad-page.ad-page .ad-head-actions .ad-button { flex: 1 1 140px; }
+  .ad-page.ad-page .ad-stats { gap: 8px; }
+  .ad-page.ad-page .admin-metric-card,
+  .ad-page.ad-page .ad-stat { padding: 14px; }
+  .ad-page.ad-page .admin-chart { height: 120px; }
+  .ad-page.ad-page .ad-grid { gap: 12px; }
+}
