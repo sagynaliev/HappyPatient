@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, authApi } from "../lib/api";
+import { authApi } from "../lib/api";
 import { Icon } from "../components/Icons";
+import { SearchableSelect } from "../components/SearchableSelect";
 import "../styles/adminOperations.css";
 
 type Appointment = {reference?:string;doctorId?:string;endAt?:string;location?:string;checkedInAt?:string|null; id: string; patient: string; doctor: string; specialty: string; date: string; status: string; purpose?: string | null };
@@ -20,6 +21,8 @@ export default function AdminAppointmentsPage() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [doctorsLoading, setDoctorsLoading] = useState(true);
+  const [doctorsError, setDoctorsError] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<"all" | "Booked" | "Checked in">("all");
   const [when, setWhen] = useState<"all" | "upcoming" | "past">("all");
@@ -29,7 +32,8 @@ export default function AdminAppointmentsPage() {
 
   const load=useCallback(async()=>{setLoading(true);setError('');try{const query=new URLSearchParams({...from?{from}:{},...to?{to}:{},...doctorId?{doctorId}:{},...status!=='all'?{status:status==='Booked'?'BOOKED':'OCCUPIED'}:{}});const r=await authApi.adminAppointments(query.toString());setAppointments(r.appointments);}catch(e){setError(e instanceof Error?e.message:'Could not load appointments.');}finally{setLoading(false);}},[from,to,doctorId,status]);
   useEffect(()=>{void load();},[load]);
-  useEffect(()=>{void authApi.adminDoctors().then(r=>setDoctors(r.doctors)).catch(()=>{});},[]);
+  const loadDoctors=useCallback(async()=>{setDoctorsLoading(true);setDoctorsError('');try{setDoctors((await authApi.adminDoctors()).doctors);}catch(cause){setDoctorsError(cause instanceof Error?cause.message:'Could not load doctors.');}finally{setDoctorsLoading(false);}},[]);
+  useEffect(()=>{void loadDoctors();},[loadDoctors]);
 
   const visible = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -50,7 +54,7 @@ export default function AdminAppointmentsPage() {
   useEffect(()=>{if(page>pageCount)setPage(pageCount);},[page,pageCount]);
 
   const toggleSort = (key: SortKey) => setSort((current) => ({ key, dir: current.key === key && current.dir === "asc" ? "desc" : "asc" }));
-  const filtered = Boolean(search.trim()) || status !== "all" || when !== "all";
+  const filtered = Boolean(search.trim()) || status !== "all" || when !== "all" || Boolean(doctorId || from || to);
 
   return (
     <div className="admin-page manager-appointments-page">
@@ -63,11 +67,11 @@ export default function AdminAppointmentsPage() {
 
       <section className="admin-panel admin-table-panel">
         <div className="ad-appts-toolbar" role="search" aria-label="Find appointments">
-          <label className="ad-appts-search"><Icon name="search" size={16} /><span className="sr-only">Search appointments</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search patient, doctor, specialty or purpose" /></label>
-          <label className="ad-appts-select"><span className="sr-only">Status</span><select value={status} onChange={(event) => setStatus(event.target.value as typeof status)}><option value="all">All statuses</option><option value="Booked">Booked</option><option value="Checked in">Checked in</option></select></label>
-          <label className="ad-appts-select"><span className="sr-only">When</span><select value={when} onChange={(event) => setWhen(event.target.value as typeof when)}><option value="all">Any date</option><option value="upcoming">Upcoming</option><option value="past">Past</option></select></label>
-          <label className="ad-appts-select"><span>Doctor</span><select value={doctorId} onChange={e=>setDoctorId(e.target.value)}><option value="">All doctors</option>{doctors.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
-          <label className="ad-appts-select"><span>From</span><input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label className="ad-appts-select"><span>To</span><input type="date" min={from||undefined} value={to} onChange={e=>setTo(e.target.value)}/></label>
+          <label className="ad-appts-search"><span>Search appointments</span><span className="ad-appts-search-control"><Icon name="search" size={16} /><input aria-label="Search patient, doctor, specialty or purpose" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, doctor or purpose" /></span></label>
+          <label className="ad-appts-select"><span>Status</span><select value={status} onChange={(event) => setStatus(event.target.value as typeof status)}><option value="all">All statuses</option><option value="Booked">Booked</option><option value="Checked in">Checked in</option></select></label>
+          <label className="ad-appts-select"><span>Date range</span><select value={when} onChange={(event) => setWhen(event.target.value as typeof when)}><option value="all">Any date</option><option value="upcoming">Upcoming</option><option value="past">Past</option></select></label>
+          <div className="ad-appts-doctor"><SearchableSelect label="Doctor" value={doctorId} options={[{ value: "", label: "All doctors" }, ...doctors.map(d => ({ value: d.id, label: d.name }))]} onChange={setDoctorId} placeholder={doctorsLoading ? "Loading doctors…" : "All doctors"} searchPlaceholder="Search doctors…" disabled={doctorsLoading || (!doctors.length && Boolean(doctorsError))}/>{doctorsError&&<p className="ad-appts-filter-error" role="alert">Doctor filter unavailable. <button type="button" onClick={()=>void loadDoctors()}>Retry</button></p>}</div>
+          <label className="ad-appts-select"><span>From</span><input aria-label="From date" type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label className="ad-appts-select"><span>To</span><input aria-label="To date" type="date" min={from||undefined} value={to} onChange={e=>setTo(e.target.value)}/></label>
           <span className="ad-appts-count" aria-live="polite">{loading ? "" : filtered ? `${visible.length} of ${appointments.length}` : `${appointments.length} appointments`}</span>
         </div>
         <div className="table-wrap"><table className="admin-table">
@@ -95,7 +99,7 @@ export default function AdminAppointmentsPage() {
             ) : (
               visiblePage.map((item) => (
                 <tr key={item.id}>
-                  <td><strong>{item.patient}</strong><small>{item.reference}</small></td>
+                  <td><strong>{item.patient}</strong><small className="ad-booking-reference">Booking ref: {item.reference || item.id}</small></td>
                   <td>{item.doctor}</td>
                   <td>{item.specialty}</td>
                   <td>{dateText(item.date)}</td>

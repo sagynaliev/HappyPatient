@@ -47,7 +47,7 @@ describe("admin appointment search and sort", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Status" }), { target: { value: "Checked in" } });
     expect(rows()).toHaveLength(1);
     fireEvent.change(screen.getByRole("combobox", { name: "Status" }), { target: { value: "all" } });
-    fireEvent.change(screen.getByPlaceholderText(/Search patient/), { target: { value: "dentistry" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Search patient, doctor, specialty or purpose" }), { target: { value: "dentistry" } });
     expect(rows()).toHaveLength(1);
     await waitFor(()=>expect(rows()[0]).toContain("Ann Adams"));
   });

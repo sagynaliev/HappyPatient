@@ -70,6 +70,9 @@ describe("patient appointments dashboard", () => {
     expect(disclosure.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByText("Visit purpose")).toBeTruthy();
     expect(screen.getByText("Booking ID")).toBeTruthy();
+    const details = document.getElementById("pa-details-past-1")!;
+    expect(details.querySelectorAll(".pa-detail-list dt")).toHaveLength(2);
+    expect(details).not.toHaveTextContent("Dr. Past Doctor");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

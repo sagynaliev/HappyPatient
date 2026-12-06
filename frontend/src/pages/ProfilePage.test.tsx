@@ -2,7 +2,23 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ProfilePage from "./ProfilePage";
-import { authApi, ProfileUser } from "../lib/api";
+import { authApi, doctorDirectoryApi, ProfileUser } from "../lib/api";
+
+const existingDoctor = {
+  id: "d1",
+  office: "Room 204",
+  locationId: "office1",
+  city: "Almaty",
+  clinicName: "Central Clinic",
+  streetAddress: "18 Abay Avenue",
+  officeNumber: "Room 204",
+  consultationFee: 12000,
+  category: { name: "Cardiology" },
+};
+const offices = [
+  { id: "office1", name: "Room 204", floorId: "floor1", floor: "Floor 2", clinicId: "clinic1", clinic: "Central Clinic", cityId: "city1", city: "Almaty" },
+  { id: "office2", name: "Room 105", floorId: "floor2", floor: "Floor 1", clinicId: "clinic2", clinic: "North Clinic", cityId: "city2", city: "Astana" },
+];
 
 const session = vi.hoisted(() => ({
   profile: {
@@ -47,9 +63,41 @@ describe("patient profile", () => {
     expect((await screen.findByRole("status")).textContent).toContain("Profile updated.");
   });
 
-  it("shows professional details and a dedicated address-management link",async()=>{
-    session.role="DOCTOR";vi.spyOn(authApi,"doctorProfile").mockResolvedValue({doctor:{id:"d1",office:"101",city:"Almaty",clinicName:"Central Clinic",streetAddress:"10 Abay",officeNumber:"101",consultationFee:12000,category:{name:"Cardiology"}}});
+  it("shows doctor specialty and address as text in the identity card and keeps address navigation in tabs",async()=>{
+    session.role="DOCTOR";vi.spyOn(authApi,"doctorProfile").mockResolvedValue({doctor:{...existingDoctor,streetAddress:"10 Abay"}});
     render(<MemoryRouter><ProfilePage/></MemoryRouter>);
-    expect(await screen.findByDisplayValue("Cardiology")).toBeTruthy();expect(screen.getByRole("link",{name:"Manage practice address"})).toHaveAttribute("href","/profile?tab=practice");expect(screen.getByRole("link",{name:"View verification"})).toHaveAttribute("href","/profile?tab=verification");expect(screen.queryByLabelText("City")).toBeNull();
+    expect(await screen.findByText("Cardiology")).toBeInTheDocument();
+    expect(screen.getByText("Almaty, Central Clinic, 10 Abay, Room 204")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Cardiology")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading",{name:"Professional information"})).not.toBeInTheDocument();
+    expect(screen.queryByRole("link",{name:"Manage practice address"})).not.toBeInTheDocument();
+    expect(screen.queryByRole("link",{name:"View verification"})).not.toBeInTheDocument();
+    expect(screen.getByRole("link",{name:"Practice address"})).toHaveAttribute("href","/profile?tab=practice");
+    expect(screen.getByRole("link",{name:"Verification"})).toHaveAttribute("href","/profile?tab=verification");
+  });
+
+  it("updates the upper Profile address after a practice save without refreshing",async()=>{
+    session.role="DOCTOR";
+    vi.spyOn(authApi,"doctorProfile").mockResolvedValue({doctor:existingDoctor});
+    vi.spyOn(authApi,"doctorOffices").mockResolvedValue({offices});
+    vi.spyOn(doctorDirectoryApi,"cities").mockResolvedValue({cities:["Almaty","Astana"]});
+    const updatedDoctor={...existingDoctor,locationId:"office2",city:"Astana",clinicName:"North Clinic",streetAddress:"9 North Road",officeNumber:"Room 105"};
+    vi.spyOn(authApi,"updateLocation").mockResolvedValue({doctor:updatedDoctor});
+    render(<MemoryRouter initialEntries={["/profile?tab=practice"]}><ProfilePage/></MemoryRouter>);
+    await screen.findByRole("heading",{name:"Current practice address"});
+    expect(screen.getByText("Almaty, Central Clinic, 18 Abay Avenue, Room 204")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button",{name:"Change address"}));
+    fireEvent.focus(screen.getByRole("combobox",{name:"City"}));
+    fireEvent.click(await screen.findByRole("option",{name:"Astana"}));
+    fireEvent.focus(screen.getByRole("combobox",{name:"Clinic"}));
+    fireEvent.click(await screen.findByRole("option",{name:"North Clinic"}));
+    fireEvent.focus(screen.getByRole("combobox",{name:"Floor"}));
+    fireEvent.click(await screen.findByRole("option",{name:"Floor 1"}));
+    fireEvent.focus(screen.getByRole("combobox",{name:"Office"}));
+    fireEvent.click(await screen.findByRole("option",{name:/Room 105/}));
+    fireEvent.click(screen.getByRole("button",{name:"Save practice address"}));
+    expect(await screen.findByText("Address saved")).toBeInTheDocument();
+    expect(screen.getByText("Astana, North Clinic, 9 North Road, Room 105")).toBeInTheDocument();
+    expect(session.refreshProfile).toHaveBeenCalledTimes(1);
   });
 });
