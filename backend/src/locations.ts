@@ -68,7 +68,16 @@ export async function activeOfficeList() {
     .filter((item) => item.kind === 'office')
     .map((item) => officePath(byId, item.id))
     .filter((path): path is NonNullable<typeof path> => pathActive(path))
-    .map((path) => ({ id: path.office.id, name: path.office.name, floor: path.floor.name, clinic: path.clinic.name, city: path.city.name }));
+    .map((path) => ({
+      id: path.office.id,
+      name: path.office.name,
+      floorId: path.floor.id,
+      floor: path.floor.name,
+      clinicId: path.clinic.id,
+      clinic: path.clinic.name,
+      cityId: path.city.id,
+      city: path.city.name,
+    }));
   const byNumber = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
   return list.sort((a, b) => a.city.localeCompare(b.city) || a.clinic.localeCompare(b.clinic) || byNumber(a.floor, b.floor) || byNumber(a.name, b.name));
 }

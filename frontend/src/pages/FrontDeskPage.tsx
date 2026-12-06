@@ -6,6 +6,7 @@ import "../styles/frontDesk.css";
 import { isValidPhone } from "../lib/iin";
 import { ReceiptDialog } from "../components/ReceiptView";
 import { ActionFeedback } from "../components/ActionFeedback";
+import { SearchableSelect } from "../components/SearchableSelect";
 
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Almaty" }).format(new Date());
 const dateText = (value: string) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Asia/Almaty" }).format(new Date(value));
@@ -29,13 +30,18 @@ export default function FrontDeskPage({ view = "appointments" }: { view?: FrontD
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [specialty, setSpecialty] = useState("");
   const [clinicSpecialties, setClinicSpecialties] = useState<string[]>([]);
+  const [specialtiesError, setSpecialtiesError] = useState("");
+  const [specialtiesRetry, setSpecialtiesRetry] = useState(0);
   // Every active specialty is offered, also ones with no visits on the chosen day.
   useEffect(() => {
     if (view !== "appointments") return;
     let active = true;
-    api<{ categories: Array<{ name: string }> }>("/categories").then((result) => { if (active) setClinicSpecialties(result.categories.map((item) => item.name)); }).catch(() => undefined);
+    setSpecialtiesError("");
+    api<{ categories: Array<{ name: string }> }>("/categories")
+      .then((result) => { if (active) setClinicSpecialties(result.categories.map((item) => item.name)); })
+      .catch((cause: unknown) => { if (active) setSpecialtiesError(cause instanceof Error ? cause.message : "Could not load specialties."); });
     return () => { active = false; };
-  }, [view]);
+  }, [view, specialtiesRetry]);
   const [selected, setSelected] = useState<FrontDeskAppointment | null>(null);
   const [patient, setPatient] = useState<{ firstName: string; lastName: string; iin: string; email: string; phone: string | null }>({ firstName: "", lastName: "", iin: "", email: "", phone: "" });
   const [picked, setPicked] = useState<PickedSlot | null>(null);
@@ -165,7 +171,10 @@ export default function FrontDeskPage({ view = "appointments" }: { view?: FrontD
           <div className="fdk-status-filter" role="group" aria-label="Status">
             {([["all", "All"], ["BOOKED", "Waiting"], ["OCCUPIED", "Checked in"]] as Array<[StatusFilter, string]>).map(([key, label]) => <button type="button" key={key} aria-pressed={statusFilter === key} onClick={() => setStatusFilter(key)}>{label} <span>{statusCount(key)}</span></button>)}
           </div>
-          <label className="fdk-specialty"><span className="sr-only">Specialty</span><select value={specialty} onChange={(event) => setSpecialty(event.target.value)}><option value="">All specialties</option>{specialties.map((name) => <option key={name} value={name}>{name} ({specialtyCount(name)})</option>)}</select></label>
+          <div className="fdk-specialty">
+            <SearchableSelect label="Specialty" value={specialty} options={[{ value: "", label: "All specialties" }, ...specialties.map(name => ({ value: name, label: name, description: `${specialtyCount(name)} visits` }))]} onChange={setSpecialty} placeholder="All specialties" searchPlaceholder="Search specialties…" />
+            {specialtiesError&&<p className="fdk-filter-error" role="alert">The full specialty list is unavailable. <button type="button" onClick={()=>setSpecialtiesRetry(value=>value+1)}>Retry</button></p>}
+          </div>
           {(specialty || statusFilter !== "all") && <button type="button" className="fdk-today" onClick={() => { setSpecialty(""); setStatusFilter("all"); }}>Clear filters</button>}
         </div>
         {visible.length > 0 && <div className="fdk-list-head" aria-hidden="true"><span /><span>Patient</span><span>Doctor</span><span>Date &amp; time</span><span>Reference</span><span>Status</span></div>}

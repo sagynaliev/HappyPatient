@@ -711,6 +711,7 @@ button.bk-vstep-row:focus-visible { outline: 2px solid var(--primary); outline-o
 @media (max-width: 760px) { .pa-action-area { grid-template-columns: minmax(0, 1fr); } .pa-action-area .patient-appointment-actions { justify-content: stretch; } }
 
 .bk-reschedule-note { margin: 8px 0 0; color: var(--text-secondary); font-size: 14px; }
+.bk-action-bar.is-confirmed { position: static; margin-top: 16px; }
 
 .bk-confirmed-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 16px; }
 .bk-confirmed-banner strong { font-size: 18px; font-weight: 600; }
