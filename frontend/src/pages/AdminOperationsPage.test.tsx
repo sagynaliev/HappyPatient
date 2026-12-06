@@ -14,3 +14,64 @@ describe('Manager business workspace',()=>{
   it('shows an honest empty denominator and correct Almaty date boundaries',async()=>{render(<AdminOperationsPage view="statistics"/>);expect(await screen.findByText('No visits in the selected period.')).toBeInTheDocument();expect(screen.getAllByText('—')).toHaveLength(2);expect(screen.getByText(/Occupied visit minutes/)).toBeInTheDocument();const url=mocks.api.mock.calls.find(([p])=>p.startsWith('/manager/statistics'))![0];expect(decodeURIComponent(url)).toContain('T19:00:00.000Z');});
   it('keeps specialty and location business history',async()=>{render(<AdminOperationsPage view="reference"/>);expect(await screen.findByText('Cardiology')).toBeInTheDocument();expect(screen.getByText('Recent reference changes')).toBeInTheDocument();expect(screen.queryByText('Security log')).toBeNull();});
 });
+
+it('saves a searched doctor and places the success message beside its price', async () => {
+  const doctors=Array.from({length:300},(_,index)=>({id:'d'+index,name:'Dr. Test '+index,specialty:index===299?'Cardiology':'Dentistry'}));
+  let rules=[base];
+  const original=mocks.api.getMockImplementation()!;
+  mocks.api.mockImplementation(async(path:string,init?:RequestInit)=>{
+    if(path==='/manager/doctors')return {doctors};
+    if(path==='/manager/pricing'&&!init)return {rules};
+    if(path==='/manager/pricing'&&init){const body=JSON.parse(String(init.body));const rule={...base,...body,id:'saved-price'};rules=[rule,...rules];return {rule};}
+    return original(path,init);
+  });
+  render(<AdminOperationsPage view="pricing"/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Add consultation price'}));
+  const dialog=screen.getByRole('dialog');
+  fireEvent.change(within(dialog).getByLabelText('Applies to'),{target:{value:'doctor'}});
+  const doctor=within(dialog).getByRole('combobox',{name:'Doctor'});
+  fireEvent.change(doctor,{target:{value:'299 cardio'}});
+  fireEvent.keyDown(doctor,{key:'Enter'});
+  const amount=within(dialog).getByLabelText(/Price \(KZT\)/);
+  fireEvent.change(amount,{target:{value:'18000'}});fireEvent.submit(amount.closest('form')!);
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+  const notices=await screen.findAllByText('Price saved');
+  expect(notices[0].closest('.mp-table-card')).not.toBeNull();
+  expect(notices[0].closest('tr')?.previousElementSibling).toHaveTextContent('Dr. Test 299');
+  expect(JSON.parse(String(mocks.api.mock.calls.find(([path,init])=>path==='/manager/pricing'&&init)?.[1]?.body)).doctorId).toBe('d299');
+});
+
+it('keeps a failed deactivation and its error inside the same dialog', async()=>{
+  render(<AdminOperationsPage view="pricing"/>);
+  fireEvent.click((await screen.findAllByRole('button',{name:'Deactivate'}))[0]);
+  const dialog=screen.getByRole('dialog',{name:'Deactivate this price?'});
+  fireEvent.click(within(dialog).getByRole('button',{name:'Deactivate price'}));
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('overlaps');
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+});
+
+it('acknowledges a category rename directly under its record',async()=>{
+  let name='Cardiology';const original=mocks.api.getMockImplementation()!;
+  mocks.api.mockImplementation(async(path:string,init?:RequestInit)=>{
+    if(path==='/manager/reference/categories'&&!init)return {categories:[{id:'c1',name,active:true,_count:{doctors:2}}]};
+    if(path==='/manager/reference/categories/c1'&&init){name=JSON.parse(String(init.body)).name;return {category:{id:'c1',name,active:true}};}
+    return original(path,init);
+  });
+  render(<AdminOperationsPage view="reference"/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Edit'}));
+  fireEvent.change(screen.getByLabelText('Edit category'),{target:{value:'Heart care'}});
+  fireEvent.submit(screen.getByLabelText('Edit category').closest('form')!);
+  const notice=await screen.findByRole('status');
+  await waitFor(()=>expect(notice).toHaveTextContent('Category renamed to Heart care.'));
+  expect(notice.closest('tr')?.previousElementSibling).toHaveTextContent('Heart care');
+});
+
+it('keeps a category error with its form and preserves the name for retry',async()=>{
+  render(<AdminOperationsPage view="reference"/>);
+  await screen.findByText('Cardiology');
+  const name=screen.getByLabelText('New category');
+  fireEvent.change(name,{target:{value:'Heart care'}});fireEvent.submit(name.closest('form')!);
+  const error=await screen.findByRole('alert');
+  expect(error.closest('.ad-category-form')).not.toBeNull();
+  expect(name).toHaveValue('Heart care');
+});
