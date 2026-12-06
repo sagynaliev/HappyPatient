@@ -62,12 +62,12 @@ describe("shared header", () => {
     expect(screen.getByRole("link", { name: "Profile: Alikhan S." })).toBeInTheDocument();
   });
 
-  it("keeps the doctor's established navigation before new practice actions", () => {
+  it("keeps doctor navigation consolidated in Profile instead of sidebar practice actions", () => {
     auth.user = user("DOCTOR");
     renderLayout("/doctor/schedule");
     const links = [...document.querySelectorAll<HTMLAnchorElement>(".hp-sidebar .hp-nav-link")].map(link => link.getAttribute("href"));
-    expect(links.slice(0, 4)).toEqual(["/", "/doctor/dashboard", "/doctor/schedule", "/doctor/visits"]);
-    expect(links.slice(4)).toEqual(["/doctor/application", "/doctor/practice"]);
+    expect(links).toEqual(["/", "/doctor/dashboard", "/doctor/schedule", "/doctor/visits"]);
+    expect(screen.getByRole("link", { name: "Profile: Alikhan S." })).toHaveAttribute("href", "/profile");
   });
 
   it("provides one admin navigation set and shared profile/sign-out controls", () => {

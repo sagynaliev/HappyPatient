@@ -55,8 +55,8 @@
 .mh-group-meta { overflow: hidden; color: var(--text-secondary); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .mh-group-tally { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .mh-group-tally .mh-pill { padding: 3px 9px; font-size: 12px; }
-.mh-group-chevron { flex: 0 0 auto; color: #a3acc2; transition: transform .15s; }
-.mh-group.is-open .mh-group-chevron { color: var(--primary); transform: rotate(90deg); }
+.mh-group-disclosure { display: grid; flex: 0 0 32px; width: 32px; height: 32px; place-items: center; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); color: var(--primary-deep); font-size: 20px; font-weight: 700; line-height: 1; }
+.mh-group.is-open .mh-group-disclosure { border-color: var(--accent-strong); background: var(--accent); }
 .mh-group-body { display: grid; gap: 8px; padding: 4px 16px 16px 78px; }
 
 /* Compact notes */

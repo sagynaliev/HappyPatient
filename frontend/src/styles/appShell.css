@@ -62,7 +62,7 @@
 
 /* ===== Collapsible sidebar (expanded: icon + label, collapsed: icons with tooltips) ===== */
 .hp-shell { transition: grid-template-columns .2s ease; }
-.hp-sidebar { gap: 22px; overflow: visible; }
+.hp-sidebar { gap: 16px; overflow: visible; }
 .hp-collapse {
   position: absolute; top: 30px; right: -14px; z-index: 2; display: grid; width: 28px; height: 28px; place-items: center; padding: 0;
   border: 1px solid var(--border); border-radius: 50%; background: var(--surface); color: var(--text-secondary); cursor: pointer;

@@ -1,10 +1,10 @@
 import { FormEvent, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { formatInClinic } from "../lib/almaty";
-import { toast } from "../lib/toast";
 import { AdminStat } from "../components/AdminStat";
 import { Icon } from "../components/Icons";
 import { formatOffset } from "../components/DemoTimeBadge";
+import { ActionFeedback } from "../components/ActionFeedback";
 import "../styles/adminOperations.css";
 
 type TimeState = { now: string; realNow: string; offsetMinutes: number; enabled: boolean };
@@ -28,6 +28,7 @@ export default function AdminTimePage() {
   const [busy, setBusy] = useState(false);
   const [exact, setExact] = useState("");
   const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
 
   useEffect(() => {
     api<TimeState>("/time").then((value) => { setState(value); setExact(toLocalInput(value.now)); }).catch(() => setError("Could not read the server time."));
@@ -36,13 +37,14 @@ export default function AdminTimePage() {
   async function apply(body: { offsetMinutes: number } | { at: string }, label: string) {
     setBusy(true);
     setError("");
+    setMessage("");
     try {
       const result = await api<TimeResult>("/manager/time", { method: "POST", body: JSON.stringify(body) });
       setState(result);
       const effects = [result.released && `${result.released} unconfirmed ${result.released === 1 ? "booking" : "bookings"} released`, result.reminders && `${result.reminders} ${result.reminders === 1 ? "reminder" : "reminders"} sent`].filter(Boolean).join(" · ");
-      toast.success(label, effects || `Platform time is now ${show(result.now)}.`);
+      setMessage(`${label}. ${effects || `Platform time is now ${show(result.now)}.`}`);
       // Reload so every screen (and this browser's clock) uses the new time.
-      window.setTimeout(() => window.location.reload(), 1400);
+      window.setTimeout(() => window.location.reload(), 4000);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The time could not be changed.");
       setBusy(false);
@@ -64,6 +66,7 @@ export default function AdminTimePage() {
           <button className="ad-button ad-button-outline" type="button" disabled={busy || !offset} onClick={() => void apply({ offsetMinutes: 0 }, "Back to real time")}><Icon name="clock" size={18} /> Reset to real time</button>
         </div>
       </header>
+      {message && <ActionFeedback>{message}</ActionFeedback>}
       {error && <div className="admin-alert ad-ops-alert" role="alert"><span>{error}</span></div>}
       {state && !state.enabled && <div className="admin-alert ad-ops-alert" role="alert"><span>Time control is turned off on this server (TIME_CONTROL=off).</span></div>}
 
