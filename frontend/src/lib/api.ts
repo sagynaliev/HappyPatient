@@ -80,7 +80,7 @@ export function consultationLabel(type?: string | null) {
 export type TreatmentChoice = { key: string; code: string | null; name: string; amountKzt: number; ruleId: string; scope?: 'doctor' | 'specialty' | 'general' };
 export type VisitTreatment = {quantity?:number;unitPriceKzt?:number; id: string; code: string | null; name: string; amountKzt: number; createdAt: string };
 /** An active office from the clinic's reference list. */
-export type ClinicOffice = { id: string; name: string; floor: string; clinic: string; city: string };
+export type ClinicOffice = { id: string; name: string; floorId: string; floor: string; clinicId: string; clinic: string; cityId: string; city: string };
 export type DoctorProfile = {
   id: string;
   office: string | null;
@@ -218,7 +218,7 @@ export const authApi = {
   patchAdminUser: (id: string, data: Partial<AdminUserRecord> & { role?: Role; status?: 'active' | 'inactive' }) =>
     api<{ user: AdminUserRecord }>(`/manager/users/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(data) }),
   adminDoctors: () => api<{ doctors: AdminDoctorRecord[] }>('/manager/doctors'),
-  adminAppointments: (query="") => api<{ appointments: Array<{ id: string; patient: string; doctor: string; specialty: string; date: string; status: string; purpose?: string | null }> }>('/manager/appointments'+(query?'?'+query:'')),
+  adminAppointments: (query="") => api<{ appointments: Array<{ id: string; reference?: string; doctorId?: string; patient: string; doctor: string; specialty: string; date: string; endAt?: string; status: string; purpose?: string | null; location?: string; checkedInAt?: string | null }> }>('/manager/appointments'+(query?'?'+query:'')),
   adminApproveDoctor: (id: string, version: number) => api<{ ok: boolean }>(`/manager/doctors/${encodeURIComponent(id)}/approve`, { method: 'POST', body: JSON.stringify({ version }) }),
   adminRejectDoctor: (id: string, version: number, reason: string) => api<{ ok: boolean }>(`/manager/doctors/${encodeURIComponent(id)}/reject`, { method: 'POST', body: JSON.stringify({ version, reason }) }),
   forgot: (email: string) =>

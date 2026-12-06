@@ -758,7 +758,16 @@ describe('Sprint 5-6 story gaps', () => {
   it('lets a doctor pick an active office from the clinic list (story 34)', async () => {
     prismaMock.location.findMany.mockResolvedValue([{ id: 'office-1', name: 'Room 204', kind: 'office', parentId: 'floor-2', active: true }, { id: 'floor-2', name: 'Floor 2', kind: 'floor', parentId: 'clinic-1', active: true }, { id: 'clinic-1', name: 'Central Clinic', kind: 'clinic', parentId: 'city-1', active: true }, { id: 'city-1', name: 'Almaty', kind: 'city', parentId: null, active: true }]);
     const list = await request(app).get('/api/doctors/me/offices').set('Authorization', bearer(Role.DOCTOR, 'doctor-user')).expect(200);
-    expect(list.body.offices).toEqual([{ id: 'office-1', name: 'Room 204', floor: 'Floor 2', clinic: 'Central Clinic', city: 'Almaty' }]);
+    expect(list.body.offices).toEqual([{
+      id: 'office-1',
+      name: 'Room 204',
+      floorId: 'floor-2',
+      floor: 'Floor 2',
+      clinicId: 'clinic-1',
+      clinic: 'Central Clinic',
+      cityId: 'city-1',
+      city: 'Almaty',
+    }]);
 
     prismaMock.doctor.update.mockResolvedValue({ id: 'doctor-1', locationId: 'office-1', category: { name: 'Cardiology' } });
     await request(app).put('/api/doctors/me/location').set('Authorization', bearer(Role.DOCTOR, 'doctor-user'))

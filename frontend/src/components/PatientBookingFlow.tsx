@@ -172,7 +172,12 @@ export default function PatientBookingFlow({
       next.set("step", "4");
       return next;
     }, { replace: true });
-    requestAnimationFrame(() => confirmationHeadingRef.current?.focus());
+    requestAnimationFrame(() => {
+      const heading = confirmationHeadingRef.current;
+      if (!heading) return;
+      heading.focus({ preventScroll: true });
+      heading.scrollIntoView({ block: "start", behavior: "instant" });
+    });
   }, [bookingSuccess, setSearchParams]);
 
   useEffect(() => {
@@ -218,7 +223,7 @@ export default function PatientBookingFlow({
   const confirmationCard = bookingSuccess ? (
     <section className="bk-card" role="status" aria-live="polite" aria-labelledby="bk-step-title">
       <header className="bk-card-heading">
-        <h2 id="bk-step-title" ref={confirmationHeadingRef} tabIndex={-1}>4. {steps[3]}</h2>
+        <h2 id="bk-step-title">Booking details</h2>
         <p>Your appointment is booked. These are the details that were saved.</p>
       </header>
       <div className="bk-confirmed-banner">
@@ -241,7 +246,6 @@ export default function PatientBookingFlow({
           {fee && <div className="bk-review-total"><dt>Total consultation fee</dt><dd>{fee}</dd></div>}
         </dl>
       </div>
-      <p className="bk-info bk-info--success">A booking notification is waiting under the bell.</p>
     </section>
   ) : null;
   const nextCards = bookingSuccess ? (
@@ -251,7 +255,7 @@ export default function PatientBookingFlow({
                 <ol className="bk-next-steps">
                   <li>
                     <span className="bk-next-icon" aria-hidden="true"><Icon name="check" size={18} /></span>
-                    <div><strong>Booking saved</strong><span>You’ll find it under the bell and in My appointments.</span></div>
+                    <div><strong>Booking saved</strong><span>You’ll find it in My appointments.</span></div>
                   </li>
                   <li>
                     <span className="bk-next-icon" aria-hidden="true"><Icon name="clock" size={18} /></span>
@@ -322,7 +326,7 @@ export default function PatientBookingFlow({
           <Link className="bk-back" to={`/doctors/${doctor?.id ?? ""}`}>← Back to doctor profile</Link>
         ) : null}
         <header className="bk-page-heading">
-          <h1>{bookingSuccess ? "Appointment confirmed" : rescheduleFrom ? "Change your appointment" : "Book your appointment"}</h1>
+          <h1 ref={bookingSuccess ? confirmationHeadingRef : undefined} tabIndex={bookingSuccess ? -1 : undefined}>{bookingSuccess ? "Appointment confirmed" : rescheduleFrom ? "Change your appointment" : "Book your appointment"}</h1>
           {rescheduleFrom && !bookingSuccess && (
             <p className="bk-reschedule-note">Your current booking: {formatFullDate(slotDateInAlmaty(rescheduleFrom.startAt))} · {formatTimeInAlmaty(rescheduleFrom.startAt)}–{formatTimeInAlmaty(rescheduleFrom.endAt)}. It stays active until you confirm the new time.</p>
           )}
@@ -478,7 +482,7 @@ export default function PatientBookingFlow({
               </section>)}
 
               {bookingSuccess && (
-                <div className="bk-action-bar">
+                <div className="bk-action-bar is-confirmed">
                   <span>Booked · {bookingSuccess.reference}</span>
                   <div className="bk-action-group">
                     <button className="button button-outline" type="button" onClick={() => downloadCalendarEvent(bookingSuccess.doctorName, bookingSuccess.slot, office)}>Add to calendar</button>
@@ -516,7 +520,7 @@ export default function PatientBookingFlow({
                 <ol>
                   {steps.slice(0, 4).map((label, index) => {
                     const number = (index + 1) as BookingStep;
-                    const status = number === step ? "current" : bookingSuccess || number < step ? "completed" : "upcoming";
+                    const status = bookingSuccess ? "completed" : number === step ? "current" : number < step ? "completed" : "upcoming";
                     const content = (
                       <>
                         <span className="bk-vstep-icon" aria-hidden="true">
@@ -531,7 +535,7 @@ export default function PatientBookingFlow({
                     );
                     return (
                       <li key={label} className={`bk-vstep is-${status}`} aria-current={status === "current" ? "step" : undefined}>
-                        {status === "completed" || (bookingSuccess && number !== step) ? (
+                        {status === "completed" ? (
                           <button type="button" className="bk-vstep-row" onClick={() => goToStep(number)} title={bookingSuccess ? `View ${label}` : `Go back to ${label}`}>{content}</button>
                         ) : (
                           <div className="bk-vstep-row">{content}</div>
