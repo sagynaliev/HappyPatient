@@ -4,9 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Schedule from "./Schedule";
 import { authApi } from "../lib/api";
 
+const nativeScrollIntoView = HTMLElement.prototype.scrollIntoView;
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  if (nativeScrollIntoView) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: nativeScrollIntoView });
+  else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
 });
 
 const authState = vi.hoisted(() => ({
@@ -400,9 +403,19 @@ describe("doctor weekly schedule setup", () => {
     expect(screen.getAllByText("Online · First visit · 30 minutes").length).toBeGreaterThan(0);
     expect(screen.queryByRole("heading", { name: "Appointment confirmed" })).toBeNull();
 
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: scrollIntoView });
     finishBooking?.({ slot: { id: "future-free", startAt: "2099-05-11T10:00:00.000Z", endAt: "2099-05-11T10:30:00.000Z", status: "BOOKED" } });
-    expect(await screen.findByRole("heading", { name: "Appointment confirmed" })).not.toBeNull();
+    const confirmationHeading = await screen.findByRole("heading", { name: "Appointment confirmed" });
+    await waitFor(() => {
+      expect(confirmationHeading).toHaveFocus();
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "start", behavior: "instant" });
+    });
     expect(screen.getByText("Follow-up", { exact: false })).not.toBeNull();
+    expect(screen.getByRole("heading", { name: "Booking details" })).toBeInTheDocument();
+    expect(document.querySelectorAll(".bk-vstep.is-completed")).toHaveLength(4);
+    expect(document.querySelector(".bk-vstep.is-current")).toBeNull();
+    expect(screen.queryByText(/notification is waiting under the bell/i)).toBeNull();
   });
 
   it("does not allow a URL step parameter to skip booking requirements", async () => {

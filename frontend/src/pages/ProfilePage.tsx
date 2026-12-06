@@ -14,6 +14,10 @@ function initials(firstName: string, lastName: string) {
 function memberDate(value: string) {
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Almaty" }).format(new Date(value));
 }
+function practiceAddress(doctor: DoctorProfile) {
+  const address = [doctor.city, doctor.clinicName, doctor.streetAddress, doctor.officeNumber ?? doctor.office].filter(Boolean).join(", ");
+  return address || "Practice address not set";
+}
 
 export default function ProfilePage() {
   const { user, refreshProfile, updateProfile } = useAuth();
@@ -114,13 +118,19 @@ export default function ProfilePage() {
 
         {loading ? <div className="pp-skeleton" role="status" aria-label="Loading profile"><span /><span /><span /><span /></div> : profile ? <>
           <section className="pp-summary" aria-labelledby="pp-name">
-            <div className="pp-identity">
-              <div className="pp-avatar" aria-hidden="true">{initials(profile.firstName, profile.lastName)}</div>
-              <div className="pp-summary-copy">
-                <h2 id="pp-name">{profile.firstName} {profile.lastName}</h2>
-                <div className="pp-badges"><span className="pp-badge pp-role">{roleName}</span><span className="pp-badge pp-session">Signed in</span></div>
-                <p>Member since {memberDate(profile.createdAt)}</p>
+            <div className="pp-summary-main">
+              <div className="pp-identity">
+                <div className="pp-avatar" aria-hidden="true">{initials(profile.firstName, profile.lastName)}</div>
+                <div className="pp-summary-copy">
+                  <h2 id="pp-name">{profile.firstName} {profile.lastName}</h2>
+                  <div className="pp-badges"><span className="pp-badge pp-role">{roleName}</span><span className="pp-badge pp-session">Signed in</span></div>
+                  <p>Member since {memberDate(profile.createdAt)}</p>
+                </div>
               </div>
+              {user.role === "DOCTOR" && doctorProfile && <dl className="pp-doctor-details">
+                <div><dt>Specialty</dt><dd>{doctorProfile.category.name}</dd></div>
+                <div><dt>Practice address</dt><dd>{practiceAddress(doctorProfile)}</dd></div>
+              </dl>}
             </div>
             {!editing && (
               <div className="pp-actions">
@@ -130,21 +140,10 @@ export default function ProfilePage() {
           </section>
 
           {user.role === "DOCTOR" && doctorTab === "practice" && (
-            <DoctorPracticePage />
+            <DoctorPracticePage onAddressUpdated={setDoctorProfile} />
           )}
           {user.role === "DOCTOR" && doctorTab === "verification" && (
             <DoctorApplicationPage />
-          )}
-
-          {user.role === "DOCTOR" && doctorTab === "personal" && doctorProfile && (
-            <section className="pp-information" aria-labelledby="doctor-profile-heading">
-              <div className="pp-section-heading"><div><h2 id="doctor-profile-heading">Professional information</h2><p>These details come from your doctor profile.</p></div></div>
-              <div className="pp-field-grid">
-                {field("pp-specialty","Specialty",doctorProfile.category.name)}
-                {field("pp-practice","Practice address",[doctorProfile.city,doctorProfile.clinicName,doctorProfile.streetAddress,doctorProfile.officeNumber].filter(Boolean).join(', ')||'Not set yet')}
-              </div>
-              <div className="pp-form-actions"><Link className="pp-save" to="/profile?tab=practice">Manage practice address</Link><Link to="/profile?tab=verification">View verification</Link></div>
-            </section>
           )}
 
           {(user.role !== "DOCTOR" || doctorTab === "personal") && <section className="pp-information" aria-labelledby="pp-info-heading">
