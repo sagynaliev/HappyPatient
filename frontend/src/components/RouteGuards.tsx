@@ -9,7 +9,7 @@ export function ProtectedRoute({ roles }: { roles?: Role[] }) {
     return <Navigate to="/login" state={{ from: loc.pathname }} replace />;
   if (roles && !roles.includes(user.role))
     return <Navigate to="/dashboard" replace />;
-  if (user.role === 'DOCTOR' && user.doctorVerificationStatus && user.doctorVerificationStatus !== 'APPROVED' && !['/doctor/application','/profile'].includes(loc.pathname)) return <Navigate to="/doctor/application" replace />;
+  if (user.role === 'DOCTOR' && user.doctorVerificationStatus && user.doctorVerificationStatus !== 'APPROVED' && !['/doctor/application','/doctor/practice','/profile','/doctor/dashboard'].includes(loc.pathname)) return <Navigate to="/profile?tab=verification" replace />;
   return <Outlet />;
 }
 
