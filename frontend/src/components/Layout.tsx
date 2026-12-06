@@ -39,24 +39,26 @@ const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { to: "/doctor/dashboard", label: "Dashboard", icon: "grid" },
     { to: "/doctor/schedule", label: "Schedule", icon: "calendar" },
     { to: "/doctor/visits", label: "Visits", icon: "users" },
+    { to: "/doctor/application", label: "Verification", icon: "shield", section: "Practice" },
+    { to: "/doctor/practice", label: "Practice address", icon: "pin", section: "Practice" },
   ],
   FRONT_DESK: [
     { to: "/front-desk", label: "Front desk", icon: "desk", end: true },
     { to: "/front-desk/walk-in", label: "Walk-in", icon: "user" },
     { to: "/search", label: "Find a Doctor", icon: "search" },
   ],
-  ADMIN: [
-    { to: "/admin/dashboard", label: "Dashboard", icon: "grid" },
-    { to: "/admin/statistics", label: "Statistics", icon: "chart" },
-    { to: "/admin/users", label: "Users", icon: "users", section: "People" },
-    { to: "/admin/doctors", label: "Doctors", icon: "stethoscope", section: "People" },
-    { to: "/admin/appointments", label: "Appointments", icon: "calendar", section: "Visits" },
+  MANAGER: [
+    { to: "/manager/dashboard", label: "Dashboard", icon: "grid" },
+    { to: "/manager/statistics", label: "Statistics", icon: "chart" },
+    { to: "/manager/users", label: "Users", icon: "users", section: "People" },
+    { to: "/manager/doctors", label: "Doctors", icon: "stethoscope", section: "People" },
+    { to: "/manager/appointments", label: "Appointments", icon: "calendar", section: "Visits" },
     { to: "/front-desk", label: "Front desk", icon: "desk", end: true, section: "Visits" },
     { to: "/front-desk/walk-in", label: "Walk-in", icon: "user", section: "Visits" },
   ],
 };
 
-const AUTH_ROUTES = ["/login", "/register", "/forgot-password", "/reset-password"];
+const AUTH_ROUTES = ["/login", "/register", "/register/doctor", "/forgot-password", "/reset-password"];
 
 function BrandMark() {
   return (
@@ -83,7 +85,7 @@ function AppShell({ children }: { children: ReactNode }) {
   const close = () => setOpen(false);
   useEffect(close, [location.pathname]);
   if (!user) return null;
-  const items = NAV_BY_ROLE[user.role] ?? [];
+  const items = user.role === "DOCTOR" && user.doctorVerificationStatus && user.doctorVerificationStatus!=="APPROVED" ? [{to:"/doctor/application",label:"Application status",icon:"shield" as IconName},{to:"/profile",label:"My profile",icon:"user" as IconName}] : NAV_BY_ROLE[user.role] ?? [];
   const displayName = formatUserDisplayName(user.firstName, user.lastName);
 
   function toggleCollapsed() {
@@ -205,7 +207,7 @@ function PublicLayout({ children }: { children: ReactNode }) {
                   </NavLink>
                   <button className="button button-outline small" onClick={() => { logout(); navigate("/login"); close(); }}>Sign out</button>
                 </>
-              ) : isAuthRoute && location.pathname === "/register" ? (
+              ) : isAuthRoute && location.pathname.startsWith("/register") ? (
                 <Link className="button small" to="/login" state={location.state} onClick={close}>Sign in</Link>
               ) : isAuthRoute ? (
                 <Link className="button small" to="/register" state={location.state} onClick={close}>Create account</Link>

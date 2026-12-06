@@ -194,7 +194,8 @@ async function runTool(name: string, args: Record<string, unknown>, patientId: s
     for (const slot of slots) {
       if (cards.some((card) => card.slotId === slot.id)) continue;
       const prices = await patientConsultationPrices(patientId, slot.doctor);
-      cards.push({ slotId: slot.id, doctorId: slot.doctor.id, doctorName: `Dr. ${slot.doctor.user.firstName} ${slot.doctor.user.lastName}`, specialty: slot.doctor.category.name, office: slot.doctor.officeNumber ?? slot.doctor.office, startAt: slot.startAt.toISOString(), endAt: slot.endAt.toISOString(), channel, visitKind: prices.visitKind, priceKzt: prices.prices[channel], visitPurpose: text(args.visitPurpose, 300) || 'Consultation' });
+      if(prices.prices[channel]===null) continue;
+      cards.push({ slotId: slot.id, doctorId: slot.doctor.id, doctorName: `Dr. ${slot.doctor.user.firstName} ${slot.doctor.user.lastName}`, specialty: slot.doctor.category.name, office: slot.doctor.officeNumber ?? slot.doctor.office, startAt: slot.startAt.toISOString(), endAt: slot.endAt.toISOString(), channel, visitKind: prices.visitKind, priceKzt: prices.prices[channel]!, visitPurpose: text(args.visitPurpose, 300) || 'Consultation' });
     }
     return { shown: slots.length, ...(slots.length < ids.length ? { skipped: ids.length - slots.length } : {}), note: 'The patient sees these as cards with a Confirm button. Nothing is booked until they press Confirm. Do not list the doctors or times again in your reply.' };
   }

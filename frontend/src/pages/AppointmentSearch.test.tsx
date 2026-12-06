@@ -8,7 +8,7 @@ import { authApi, PatientAppointment } from "../lib/api";
 
 vi.mock("../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/api")>();
-  return { ...actual, api: vi.fn(() => Promise.resolve({ consultationKzt: 0, totalKzt: 0, parking: null })), authApi: { ...actual.authApi, myAppointments: vi.fn(), adminAppointments: vi.fn(), doctorProfile: vi.fn(), getSchedule: vi.fn() } };
+  return { ...actual, api: vi.fn(() => Promise.resolve({ consultationKzt: 0, totalKzt: 0, parking: null })), authApi: { ...actual.authApi, myAppointments: vi.fn(), adminAppointments: vi.fn(), doctorProfile: vi.fn(), getSchedule: vi.fn(),adminDoctors:vi.fn(()=>Promise.resolve({doctors:[]})) } };
 });
 afterEach(cleanup);
 
@@ -49,7 +49,7 @@ describe("admin appointment search and sort", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Status" }), { target: { value: "all" } });
     fireEvent.change(screen.getByPlaceholderText(/Search patient/), { target: { value: "dentistry" } });
     expect(rows()).toHaveLength(1);
-    expect(rows()[0]).toContain("Ann Adams");
+    await waitFor(()=>expect(rows()[0]).toContain("Ann Adams"));
   });
 });
 

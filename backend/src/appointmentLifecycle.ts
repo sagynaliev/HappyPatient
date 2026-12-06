@@ -1,7 +1,11 @@
+import { clearBookingSnapshot, visitPlaceSnapshot } from './bookingSnapshot';
 import { prisma } from './prisma';
 import { NO_CHECKIN_GRACE_MS } from './visitTime';
 import { config } from './config';
 import { formatAlmaty, sendMissedVisitEmail, sendReminderEmail } from './appointmentNotifications';
+import { reminderEmail } from './email/appointment';
+import { brandedEmail, platformUrl } from './email/layout';
+import { deliveryJson } from './emailDelivery';
 
 export async function releaseUnattendedSlots(now = new Date()) {
   const where = { status: 'BOOKED' as const, checkedInAt: null, startAt: { lte: new Date(now.getTime() - NO_CHECKIN_GRACE_MS) } };
@@ -17,12 +21,12 @@ export async function releaseUnattendedSlots(now = new Date()) {
       // concurrent jobs, check-in, or rebooking cannot expire a different visit.
       const released = await tx.scheduleSlot.updateMany({
         where: { ...where, id: slot.id, patientId: slot.patientId, updatedAt: slot.updatedAt },
-        data: { status: 'FREE', patientId: null, visitPurpose: null, consultationType: null, checkedInAt: null, checkedInById: null },
+        data: { status: 'FREE', patientId: null, visitPurpose: null, consultationType: null, checkedInAt: null, checkedInById: null, ...clearBookingSnapshot },
       });
       if (!released.count) continue;
       await tx.expiredAppointment.create({ data: {
         appointmentId: slot.id, slotId: slot.id, doctorId: slot.doctorId,
-        patientId: slot.patientId, startAt: slot.startAt, endAt: slot.endAt,
+        place:slot.place??undefined, patientId: slot.patientId, startAt: slot.startAt, endAt: slot.endAt,
         bookingVersion: slot.updatedAt, reason: 'auto_release_no_checkin', status: 'expired', createdAt: now,
       } });
       if (slot.patientId) {
@@ -32,7 +36,8 @@ export async function releaseUnattendedSlots(now = new Date()) {
           message: `You were not checked in within 10 minutes of your ${formatAlmaty(slot.startAt)} visit, so the time was released. You can book a new time whenever you like.`,
         };
         await tx.notification.create({ data: {
-          ...notice, userId: slot.patientId, slotId: slot.id, type: 'VISIT_MISSED', channel: 'in-app', status: 'RECORDED',
+          ...notice, userId: slot.patientId, slotId: slot.id, type: 'VISIT_MISSED',
+          ...(slot.patient?.email&&config.RESEND_API_KEY?{channel:'email',status:'PENDING',nextAttemptAt:now,deliveryPayload:deliveryJson({email:slot.patient.email,...brandedEmail({title:notice.subject,message:notice.message,tone:'warning',status:'Missed',action:{label:'View past appointments',url:`${platformUrl(config.FRONTEND_URL)}/appointments?tab=past`}})})}:{channel:'in-app',status:'RECORDED'}),
         } });
         if (slot.patient?.email) emails.push({ ...notice, email: slot.patient.email });
       }
@@ -54,9 +59,34 @@ export function visitPlace(doctor:{streetAddress?:string|null;clinicName?:string
   return [doctor.city,doctor.clinicName,doctor.streetAddress,room?`Office ${room}`:null].filter(Boolean).join(', ')||'clinic';
 }
 export async function sendUpcomingReminders(now = new Date()) {
-  const windows = Array.from(new Set(config.REMINDER_LEAD_HOURS.split(',').map(Number).filter(hours=>Number.isFinite(hours)&&hours>0))).sort((a,b)=>b-a).map(hours=>({kind:String(hours)+'h',lead:hours*60*60_000})); let sent=0;
-  for (const {kind,lead} of windows) {
-    const slots=await prisma.scheduleSlot.findMany({where:{status:'BOOKED',startAt:{gt:now,lte:new Date(now.getTime()+lead)},patientId:{not:null}},include:{patient:true,doctor:{include:{user:true,location:{include:{parent:{include:{parent:{include:{parent:true}}}}}}}}},take:500});
-    for(const slot of slots){if(!slot.patient)continue;const shortestLead=Math.min(...windows.map(window=>window.lead));if(lead>shortestLead&&slot.startAt.getTime()-now.getTime()<=shortestLead)continue; try { await prisma.$transaction(async tx=>{await tx.reminderSent.create({data:{appointmentId:slot.id,bookingVersion:slot.updatedAt,kind}});const time=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Almaty'}).format(slot.startAt);const location=slot.doctor.location;const address=visitPlace(slot.doctor,location);await tx.notification.create({data:{eventKey:`REMINDER:${slot.id}:${slot.updatedAt.toISOString()}:${kind}`,userId:slot.patientId!,slotId:slot.id,type:'VISIT_REMINDER',channel:'in-app',status:'DELIVERED',subject:'Upcoming appointment reminder',message:`Reminder: your visit with Dr. ${slot.doctor.user.firstName} ${slot.doctor.user.lastName} is ${time} (Asia/Almaty) at ${address}.`}});});{const loc=slot.doctor.location;const where=[slot.doctor.streetAddress,loc?.name,loc?.parent?.name,loc?.parent?.parent?.name,slot.doctor.officeNumber?`Office ${slot.doctor.officeNumber}`:null].filter(Boolean).join(', ')||slot.doctor.clinicName||slot.doctor.office||'clinic';await sendReminderEmail({eventKey:`REMINDER:${slot.id}:${slot.updatedAt.toISOString()}:${kind}`,email:slot.patient.email,slotId:slot.id,doctor:`Dr. ${slot.doctor.user.firstName} ${slot.doctor.user.lastName}`,reference:`HP-${slot.id.slice(-8).toUpperCase()}`,startAt:slot.startAt,endAt:slot.endAt,office:where});}sent++;}catch{/* Unique reminder key makes concurrent/repeated runs idempotent. */}}
-  } return {count:sent};
+  const windows = Array.from(new Set(config.REMINDER_LEAD_HOURS.split(',').map(Number).filter(h => Number.isFinite(h) && h > 0))).sort((a,b)=>b-a);
+  let sent = 0;
+  for (const hours of windows) {
+    let cursor: string | undefined;
+    while (true) {
+      const slots = await prisma.scheduleSlot.findMany({ where: { status: 'BOOKED', startAt: { gt: now, lte: new Date(now.getTime()+hours*3600000) }, patientId: { not: null }, ...(cursor ? { id: { gt: cursor } } : {}) }, include: { patient: true, doctor: { include: { user: true, location: { include: { parent: { include: { parent: { include: { parent: true } } } } } } } } }, orderBy: { id: 'asc' }, take: 200 });
+      for (const slot of slots) {
+        if (!slot.patient) continue;
+        if (hours > Math.min(...windows) && slot.startAt.getTime()-now.getTime() <= Math.min(...windows)*3600000) continue;
+        const kind = hours+'h', version = slot.bookedAt ?? slot.updatedAt;
+        const key = `REMINDER:${slot.id}:${version.toISOString()}:${kind}`;
+        const office=visitPlace(visitPlaceSnapshot(slot.place,slot.doctor),slot.place?null:slot.doctor.location);
+        const content=reminderEmail({doctor:`Dr. ${slot.doctor.user.firstName} ${slot.doctor.user.lastName}`,reference:`HP-${slot.id.slice(-8).toUpperCase()}`,slotId:slot.id,startAt:slot.startAt,endAt:slot.endAt,office,frontendUrl:config.FRONTEND_URL});
+        try {
+          await prisma.$transaction(async tx => {
+            await tx.reminderSent.create({ data: { appointmentId: slot.id, bookingVersion: version, kind, sentAt: now } });
+            await tx.notification.create({ data: { eventKey:key,userId:slot.patientId!,slotId:slot.id,type:'VISIT_REMINDER',subject:content.subject,message:`Your visit with Dr. ${slot.doctor.user.firstName} ${slot.doctor.user.lastName} is ${formatAlmaty(slot.startAt)} at ${office}.`,...(slot.patient?.email&&config.RESEND_API_KEY?{channel:'email',status:'PENDING',nextAttemptAt:now,deliveryPayload:deliveryJson({email:slot.patient.email,html:content.html,text:content.text,expiresAt:slot.startAt.toISOString(),bookingVersion:version.toISOString()})}:{channel:'in-app',status:'RECORDED'}) } });
+          });
+        } catch (error) {
+          if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') continue;
+          throw error;
+        }
+        await sendReminderEmail({ eventKey: key, email: slot.patient.email, slotId: slot.id, doctor: `Dr. ${slot.doctor.user.firstName} ${slot.doctor.user.lastName}`, reference: `HP-${slot.id.slice(-8).toUpperCase()}`, startAt: slot.startAt, endAt: slot.endAt, office: visitPlace(visitPlaceSnapshot(slot.place,slot.doctor),slot.place?null:slot.doctor.location), bookingVersion: version });
+        sent++;
+      }
+      if (slots.length < 200) break;
+      cursor = slots[slots.length-1].id;
+    }
+  }
+  return { count: sent };
 }

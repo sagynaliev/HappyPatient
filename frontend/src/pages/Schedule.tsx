@@ -92,7 +92,7 @@ export default function Schedule() {
     streetAddress?: string | null;
     officeNumber?: string | null;
     selectedSlotId?: string;
-    consultationFee?: number;
+    consultationFee?: number|null;
   } | null;
   const doctorMeta = routeState ?? null;
   const selectedSlotId = routeState?.selectedSlotId || searchParams.get("slot") || undefined;

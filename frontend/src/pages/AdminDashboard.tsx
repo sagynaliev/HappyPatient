@@ -44,30 +44,31 @@ export default function AdminDashboard() {
 
   const perWeekday = useMemo(() => {
     const counts = new Map(WEEKDAYS.map((day) => [day, 0]));
-    appointments.forEach((item) => counts.set(weekdayOf(item.date), (counts.get(weekdayOf(item.date)) ?? 0) + 1));
+    appointments.filter(item=>item.status==='Booked'&&Date.parse(item.date)>=Date.now()).forEach((item) => counts.set(weekdayOf(item.date), (counts.get(weekdayOf(item.date)) ?? 0) + 1));
     return WEEKDAYS.map((day) => ({ day, value: counts.get(day) ?? 0 }));
   }, [appointments]);
   const maxPerDay = Math.max(1, ...perWeekday.map((item) => item.value));
   const todayLabel = weekdayOf(new Date().toISOString());
-  const verifiedDoctors = doctors.filter((doctor) => doctor.status === "verified").length;
+  const upcoming=appointments.filter(item=>Date.parse(item.date)>=Date.now()-30*60000);
+  const verifiedDoctors = doctors.filter((doctor) => doctor.status === "APPROVED").length;
 
   return (
     <div className="admin-page ad-page">
       <header className="ad-head">
         <div>
           <h1>Dashboard</h1>
-          <p>{dateLong.format(new Date())} · here is what is happening in the clinic.</p>
+          <p>{dateLong.format(new Date())} · activity across all practices.</p>
         </div>
         <div className="ad-head-actions">
-          <Link className="ad-button ad-button-outline" to="/admin/appointments"><Icon name="calendar" size={18} /> Appointments</Link>
+          <Link className="ad-button ad-button-outline" to="/manager/appointments"><Icon name="calendar" size={18} /> Appointments</Link>
           <Link className="ad-button" to="/front-desk"><Icon name="user" size={18} /> Register patient</Link>
         </div>
       </header>
 
       <section className="admin-metrics-grid ad-stats" aria-label="Platform metrics">
-        <AdminStat icon="users" tone="is-blue" label="Total users" value={loading ? "—" : metrics?.totalUsers ?? 0} note={metrics ? `${metrics.patients} patients · ${metrics.admins} admins` : "Loading user totals…"} />
+        <AdminStat icon="users" tone="is-blue" label="Total users" value={loading ? "—" : metrics?.totalUsers ?? 0} note={metrics ? `${metrics.patients} patients · ${metrics.managers} managers` : "Loading user totals…"} />
         <AdminStat icon="user" tone="is-violet" label="Patients" value={loading ? "—" : metrics?.patients ?? 0} note="Patient accounts" />
-        <AdminStat icon="stethoscope" tone="is-green" label="Doctors" value={loading ? "—" : metrics?.doctors ?? 0} note={`${verifiedDoctors} with an office listed`} />
+        <AdminStat icon="stethoscope" tone="is-green" label="Doctors" value={loading ? "—" : metrics?.doctors ?? 0} note={`${verifiedDoctors} approved · ${metrics?.pendingReviews??0} pending review`} />
         <AdminStat icon="calendar" tone="is-pink" label="Booked visits" value={loading ? "—" : metrics?.appointments ?? 0} note="Currently booked appointments" />
       </section>
 
@@ -77,13 +78,13 @@ export default function AdminDashboard() {
         <article className="admin-panel ad-panel ad-appointments">
           <div className="admin-panel-header">
             <div><h2>Upcoming appointments</h2><p className="ad-muted">Next booked visits across all doctors</p></div>
-            <Link to="/admin/appointments">View all</Link>
+            <Link to="/manager/appointments">View all</Link>
           </div>
-          {appointments.length === 0 ? (
-            <p className="ad-empty">{loading ? "Loading appointments…" : "No booked appointments yet."}</p>
+          {upcoming.length === 0 ? (
+            <p className="ad-empty">{loading ? "Loading appointments…" : "No upcoming appointments."}</p>
           ) : (
             <ul className="ad-appointment-list">
-              {appointments.filter((item) => Date.parse(item.date) >= Date.now() - 30 * 60_000).slice(0, 6).map((item) => (
+              {upcoming.slice(0,6).map((item) => (
                 <li key={item.id}>
                   <span className="ad-avatar" aria-hidden="true">{initials(item.patient)}</span>
                   <div><strong>{item.patient}</strong><small>{item.doctor} · {item.specialty}</small></div>
@@ -111,7 +112,7 @@ export default function AdminDashboard() {
 
       <section className="ad-grid ad-grid-even">
         <article className="admin-panel ad-panel">
-          <div className="admin-panel-header"><h2>New users</h2><Link to="/admin/users">View all users</Link></div>
+          <div className="admin-panel-header"><h2>New users</h2><Link to="/manager/users">View all users</Link></div>
           <ul className="admin-list">
             {metrics?.recentUsers.length ? metrics.recentUsers.map((user) => (
               <li key={user.id}>
@@ -124,13 +125,13 @@ export default function AdminDashboard() {
         </article>
 
         <article className="admin-panel ad-panel">
-          <div className="admin-panel-header"><h2>Doctors</h2><Link to="/admin/doctors">Review doctors</Link></div>
+          <div className="admin-panel-header"><h2>Doctors</h2><Link to="/manager/doctors">Review doctors</Link></div>
           <ul className="admin-list">
             {doctors.length ? doctors.slice(0, 5).map((doctor) => (
               <li key={doctor.id}>
                 <span className="ad-avatar" aria-hidden="true">{initials(doctor.name)}</span>
                 <div><strong>{doctor.name}</strong><small>{doctor.specialty}{doctor.office ? ` · ${doctor.office}` : ""}</small></div>
-                <span className={`admin-status ${doctor.status === "verified" ? "admin-status-active" : "admin-status-pending"}`}>{doctor.status === "verified" ? "Office listed" : "No office"}</span>
+                <span className={`admin-status ${doctor.status === "APPROVED" ? "admin-status-active" : "admin-status-pending"}`}>{doctor.status === "APPROVED" ? "Approved" : doctor.status === "PENDING"?"Pending review":"Needs update"}</span>
               </li>
             )) : <li><div><strong>{loading ? "Loading doctors…" : "No doctors yet"}</strong><small>Doctor accounts will appear here.</small></div></li>}
           </ul>

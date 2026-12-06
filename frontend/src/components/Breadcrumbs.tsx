@@ -5,7 +5,7 @@ import "../styles/breadcrumbs.css";
 
 type Crumb = { label: string; to?: string };
 
-const ADMIN_SECTIONS: Record<string, string> = { dashboard: "Dashboard", users: "Users", doctors: "Doctors", appointments: "Appointments", reports: "Reports" };
+const ADMIN_SECTIONS: Record<string, string> = { dashboard: "Dashboard", users: "Users", doctors: "Doctors", appointments: "Appointments", reports:"Reports",pricing:"Pricing",statistics:"Statistics","reference-data":"Specialties & locations" };
 
 export function buildCrumbs(pathname: string, labels: Record<string, string>, role?: string): Crumb[] {
   const home: Crumb = { label: "Home", to: "/" };
@@ -25,15 +25,17 @@ export function buildCrumbs(pathname: string, labels: Record<string, string>, ro
   if (pathname === "/profile") return [home, { label: "Profile" }];
   if (pathname === "/medical-history") return [home, { label: "Health records" }];
   if (parts[0] === "doctor") {
+    if(parts[1]==="application")return [home,{label:"Application status"}];
+    if(parts[1]==="practice")return [home,{label:"Practice address"}];
     if (parts[1] === "visits") return parts[2] ? [home, { label: "Visits", to: "/doctor/visits" }, { label: "Details" }] : [home, { label: "Visits" }];
     return [home, { label: parts[1] === "schedule" || parts[1] === "appointments" ? "Schedule" : "Dashboard" }];
   }
   if (parts[0] === "front-desk") {
     return parts[1] === "walk-in" ? [home, { label: "Front desk", to: "/front-desk" }, { label: "Walk-in" }] : [home, { label: "Front desk" }];
   }
-  if (parts[0] === "admin") {
+  if (parts[0] === "manager") {
     const section = ADMIN_SECTIONS[parts[1] ?? "dashboard"] ?? "Dashboard";
-    return section === "Dashboard" ? [home, { label: "Admin" }] : [home, { label: "Admin", to: "/admin/dashboard" }, { label: section }];
+    return section === "Dashboard" ? [home, { label: "Manager" }] : [home, { label: "Manager", to: "/manager/dashboard" }, { label: section }];
   }
   if (pathname === "/login") return [home, { label: "Sign in" }];
   if (pathname === "/register") return [home, { label: "Create account" }];

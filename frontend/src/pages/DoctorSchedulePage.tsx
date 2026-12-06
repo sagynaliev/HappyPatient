@@ -137,6 +137,8 @@ export default function DoctorSchedulePage() {
     }
   }
 
+  async function removeAvailability(){if(!managed||busy)return;setBusy(true);setSlotError('');try{await authApi.removeAvailability(managed.id);setSlots(current=>current.filter(s=>s.id!==managed.id));setManaged(null);toast.success('Availability removed');}catch(e){setSlotError(e instanceof Error?e.message:'This time could not be removed.');}finally{setBusy(false);}}
+
   function setAvailabilityOpen(open: boolean) {
     if (!open && busy) return;
     setAvailabilityError("");
@@ -289,6 +291,7 @@ export default function DoctorSchedulePage() {
           onPatientIdChange={setPatientId}
           onVisitPurposeChange={setVisitPurpose}
           onUpdate={(status, release, reason) => void updateSlot(status, release, reason)}
+          onRemove={()=>void removeAvailability()}
           onConfirmRelease={() => setConfirmingRelease(true)}
         />
       )}

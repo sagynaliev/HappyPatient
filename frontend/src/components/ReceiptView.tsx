@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Receipt } from "../lib/api";
+import { api, Receipt } from "../lib/api";
 import { downloadReceiptPdf } from "../lib/receiptPdf";
 import "../styles/receipt.css";
 
@@ -75,6 +75,10 @@ function ReceiptSlip({ receipt }: { receipt: Receipt }) {
 }
 
 export function ReceiptView({ receipt }: { receipt: Receipt }) {
+  const [emailStatus,setEmailStatus]=useState(receipt.emailStatus??'NOT_SENT');
+  const [emailBusy,setEmailBusy]=useState(false);const [emailError,setEmailError]=useState('');
+  async function retryEmail(){if(!receipt.slotId)return;setEmailBusy(true);setEmailError('');try{const r=await api<{emailStatus:string}>('/appointments/'+encodeURIComponent(receipt.slotId)+'/receipt/retry-email',{method:'POST'});setEmailStatus(r.emailStatus);}catch(e){setEmailError(e instanceof Error?e.message:'Could not retry email.');}finally{setEmailBusy(false);}}
+
   useEffect(() => {
     const cleanup = () => document.body.classList.remove("hp-printing-receipt");
     window.addEventListener("afterprint", cleanup);
@@ -111,6 +115,8 @@ export function ReceiptView({ receipt }: { receipt: Receipt }) {
             Print receipt
           </button>
         </div>
+        {receipt.slotId&&<div className="receipt-email-state" role="status"><span>{emailStatus==='DELIVERED'?'PDF accepted by email provider. Inbox delivery may take a moment.':emailStatus==='FAILED'?'Email could not be sent. Your check-in and receipt are saved.':emailStatus==='PENDING'||emailStatus==='SENDING'?'Receipt email is queued.':'Your receipt is ready to download or print.'}</span>{!['DELIVERED','PENDING','SENDING'].includes(emailStatus)&&<button className="receipt-action" disabled={emailBusy} onClick={()=>void retryEmail()}>{emailBusy?'Retrying…':'Retry receipt email'}</button>}</div>}
+        {emailError&&<p className="receipt-error" role="alert">{emailError}</p>}
         {downloadError && <p className="receipt-error" role="alert">{downloadError}</p>}
       </section>
       {createPortal(<div className="receipt-print-portal"><ReceiptSlip receipt={receipt} /></div>, document.body)}

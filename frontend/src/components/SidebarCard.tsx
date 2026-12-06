@@ -27,7 +27,7 @@ async function loadCard(role: Role): Promise<CardContent | null> {
     const booked = slots.filter((slot) => slot.status !== "FREE").length;
     return { icon: "clock", label: "Today", title: `${booked} ${booked === 1 ? "visit" : "visits"}`, text: `${slots.filter((slot) => slot.status === "FREE").length} free slots left today`, to: "/doctor/schedule", action: "Open schedule" };
   }
-  if (role === "FRONT_DESK" || role === "ADMIN") {
+  if (role === "FRONT_DESK" || role === "MANAGER") {
     const { appointments } = await authApi.frontDeskAppointments();
     const waiting = appointments.filter((item) => item.status === "BOOKED" && new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(item.startAt)) === todayKey()).length;
     return { icon: "desk", label: "Front desk", title: `${waiting} waiting`, text: "Patients booked for today who have not checked in yet.", to: "/front-desk/walk-in", action: "+ Walk-in" };
