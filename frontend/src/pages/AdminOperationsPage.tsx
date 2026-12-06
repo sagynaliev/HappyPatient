@@ -32,6 +32,14 @@ function BusinessOperations({view}:{view:'pricing'|'statistics'|'reference'}) {
   const [to,setTo]=useState(today());
   const [period,setPeriod]=useState<'day'|'week'|'month'>('day');
   const [workloadSort,setWorkloadSort]=useState<'bookedMinutes'|'utilization'|'doctorName'>('bookedMinutes');
+  const [workloadPage,setWorkloadPage]=useState(1);
+  const getWorkloadPageSize=()=>typeof window!=='undefined'&&window.innerWidth<=640?4:8;
+  const [workloadPageSize,setWorkloadPageSize]=useState(getWorkloadPageSize);
+  useEffect(()=>{
+    const update=()=>setWorkloadPageSize(getWorkloadPageSize());
+    window.addEventListener('resize',update);
+    return ()=>window.removeEventListener('resize',update);
+  },[]);
   const [categoryName,setCategoryName]=useState('');
   const [editingCategory,setEditingCategory]=useState<Category|null>(null);
   const [categoryBusy,setCategoryBusy]=useState(false);
@@ -54,6 +62,7 @@ function BusinessOperations({view}:{view:'pricing'|'statistics'|'reference'}) {
     finally {setBusy(false);}
   },[view,from,to,period]);
   useEffect(()=>{void load()},[load]);
+  useEffect(()=>{setWorkloadPage(1)},[workloadSort,from,to,period,workloadPageSize]);
 
   async function saveCategory(event:FormEvent) {
     event.preventDefault();setCategoryBusy(true);setCategoryError('');setCategoryNotice(null);
@@ -84,6 +93,9 @@ function BusinessOperations({view}:{view:'pricing'|'statistics'|'reference'}) {
   const title={pricing:'Pricing rules',statistics:'Visit statistics',reference:'Reference data'}[view];
   const maxVisits=Math.max(1,...(stats?.timeSeries??[]).map(item=>item.visits));
   const sortedWorkload=stats?.doctorWorkload.slice().sort((a,b)=>workloadSort==='doctorName'?a.doctorName.localeCompare(b.doctorName):Number(b[workloadSort])-Number(a[workloadSort]))??[];
+  const workloadPageCount=Math.max(1,Math.ceil(sortedWorkload.length/workloadPageSize));
+  const currentWorkloadPage=Math.min(workloadPage,workloadPageCount);
+  const pagedWorkload=sortedWorkload.slice((currentWorkloadPage-1)*workloadPageSize,currentWorkloadPage*workloadPageSize);
   const subtitle=view==='statistics'?'Understand visits, attendance and doctor workload.':'Manage the specialties and places patients can choose.';
   return <div className="admin-page ad-page ad-ops">
     <header className="ad-head">
@@ -112,23 +124,30 @@ function BusinessOperations({view}:{view:'pricing'|'statistics'|'reference'}) {
           <AdminStat icon="clock" tone="is-pink" label="No-show rate" value={stats.noShowRate===null?'—':Math.round(stats.noShowRate*100)+'%'} note="Missed / eligible past visits · — means no eligible visits"/>
           <AdminStat icon="users" tone="is-violet" label="New / returning" value={stats.newPatients+' / '+stats.returningPatients} note="Patients in this period"/>
         </section>
-        <section className="admin-panel ad-panel ad-chart-panel">
+        <details className="admin-panel ad-panel ad-chart-panel ad-mobile-secondary">
+          <summary>Visits chart</summary>
+          <div>
             <div className="admin-panel-header"><div><h2>Visits by {period}</h2><p className="ad-muted">{stats.totalVisits} visits in this period</p></div></div>
             {stats.totalVisits===0?<p className="ad-empty-state">No visits in the selected period.</p>:<div className="ad-bars" role="img" aria-label={'Visits by '+period+': '+stats.timeSeries.map(point=>point.period+' '+point.visits).join(', ')}>{stats.timeSeries.map(point=><div key={point.period} className="ad-bars-col"><span className="ad-bars-value">{point.visits}</span><span className="ad-bars-bar" style={{height:Math.max(4,120*point.visits/maxVisits)+'px'}}/><span className="ad-bars-label">{periodLabel(point.period,period)}</span></div>)}</div>}
             {stats.totalVisits>0&&<details className="ad-details"><summary>Show as a table</summary><DataTable headings={[period==='day'?'Date':period==='week'?'Week of':'Month','Visits']} rows={stats.timeSeries.map(row=>[periodLabel(row.period,period),String(row.visits)])}/></details>}
-        </section>
+          </div>
+        </details>
         <section className="admin-panel ad-panel">
           <div className="admin-panel-header"><div><h2>Doctor workload</h2><p className="ad-muted">{sortedWorkload.length} doctors</p></div><div className="ad-filters"><label>Sort by<select value={workloadSort} onChange={event=>setWorkloadSort(event.target.value as typeof workloadSort)}><option value="bookedMinutes">Occupied minutes</option><option value="utilization">Utilization</option><option value="doctorName">Name</option></select></label></div></div>
-          <DataTable headings={['Doctor','Utilization','Booked','Completed','Occupied / available min','Per working day','Cancelled','No-show']} rows={sortedWorkload.map(row=>[row.doctorName])} wide renderRows={sortedWorkload.map(row=>{const percent=Math.round((row.utilization??0)*100);return <tr key={row.doctorId}>
+          <DataTable headings={['Doctor','Utilization','Booked','Completed','Occupied / available min','Per working day','Cancelled','No-show']} rows={pagedWorkload.map(row=>[row.doctorName])} wide renderRows={pagedWorkload.map(row=>{const percent=Math.round((row.utilization??0)*100);return <tr key={row.doctorId}>
             <td><span className="ad-cell-with-badge"><Badge text={initials(row.doctorName)} tone="blue"/><span><strong>{row.doctorName}</strong><small>{row.specialty}</small></span></span></td>
             <td><span className="ad-meter"><span className="ad-meter-track"><span className={`ad-meter-fill${percent>=90?' is-high':percent<30?' is-low':''}`} style={{width:Math.min(100,percent)+'%'}}/></span><strong>{percent}%</strong></span></td>
             <td>{row.bookedCount}</td><td>{row.completedCount}</td><td>{row.bookedMinutes} / {row.availableMinutes}</td><td>{row.averageAppointmentsPerWorkingDay.toFixed(1)}</td><td>{row.cancelled??0}</td><td className={(row.expired??0)>0?'ad-num-warn':undefined}>{row.expired??0}</td>
           </tr>;})}/>
+          {sortedWorkload.length>workloadPageSize&&<nav className="hp-pagination" aria-label="Doctor workload pages"><span>{(currentWorkloadPage-1)*workloadPageSize+1}–{Math.min(currentWorkloadPage*workloadPageSize,sortedWorkload.length)} of {sortedWorkload.length}</span><div><button type="button" className="ad-mini" disabled={currentWorkloadPage===1} onClick={()=>setWorkloadPage(currentWorkloadPage-1)}>Previous</button><span>Page {currentWorkloadPage} of {workloadPageCount}</span><button type="button" className="ad-mini" disabled={currentWorkloadPage===workloadPageCount} onClick={()=>setWorkloadPage(currentWorkloadPage+1)}>Next</button></div></nav>}
         </section>
-        <section className="ad-grid ad-grid-even">
-          <section className="admin-panel ad-panel"><div className="admin-panel-header"><div><h2>By specialty</h2></div></div><MiniBars label="Visits by specialty" values={stats.bySpecialty}/></section>
-          <section className="admin-panel ad-panel"><div className="admin-panel-header"><div><h2>By office</h2></div></div><MiniBars label="Visits by office or location" values={stats.byOffice}/></section>
-        </section>
+        <details className="ad-mobile-secondary">
+          <summary>By specialty and office</summary>
+          <section className="ad-grid ad-grid-even">
+            <section className="admin-panel ad-panel"><div className="admin-panel-header"><div><h2>By specialty</h2></div></div><MiniBars label="Visits by specialty" values={stats.bySpecialty}/></section>
+            <section className="admin-panel ad-panel"><div className="admin-panel-header"><div><h2>By office</h2></div></div><MiniBars label="Visits by office or location" values={stats.byOffice}/></section>
+          </section>
+        </details>
       </>}
     </>}
 
@@ -148,7 +167,10 @@ function BusinessOperations({view}:{view:'pricing'|'statistics'|'reference'}) {
       </section>}
       {tab==='locations'&&<LocationColumns locations={locations} onSaved={load}/>}
       {tab==='doctors'&&<DoctorOffices doctors={referenceDoctors} locations={locations} onSaved={load}/>}
-      <section className="admin-panel ad-panel"><div className="admin-panel-header"><div><h2>Recent reference changes</h2><p className="ad-muted">Audit trail for categories and locations</p></div></div>{referenceAudits.length===0?<p className="ad-empty-state">No changes recorded yet.</p>:<ShowMore limit={6} noun="change" items={referenceAudits} render={items=><Timeline items={items.map(audit=>({id:audit.id,at:audit.createdAt,tone:audit.action==='deactivated'?'red':audit.action==='created'?'green':'blue',chip:audit.entity==='category'?'S':audit.entity==='location'?'L':'D',title:<><strong>{audit.actor?audit.actor.firstName+' '+audit.actor.lastName:'Manager'}</strong> {referenceAction(audit.action,audit.entity)}</>,meta:dateTimeLabel(audit.createdAt),change:referenceChange(audit.oldValue,audit.newValue)?<ChangeText text={referenceChange(audit.oldValue,audit.newValue)}/>:undefined}))}/>}/>}</section>
+      <details className="admin-panel ad-panel ad-reference-audit">
+        <summary><span><strong>Recent reference changes</strong><small>Audit trail for categories and locations</small></span></summary>
+        {referenceAudits.length===0?<p className="ad-empty-state">No changes recorded yet.</p>:<ShowMore limit={3} noun="change" items={referenceAudits} render={items=><Timeline items={items.map(audit=>({id:audit.id,at:audit.createdAt,tone:audit.action==='deactivated'?'red':audit.action==='created'?'green':'blue',chip:audit.entity==='category'?'S':audit.entity==='location'?'L':'D',title:<><strong>{audit.actor?audit.actor.firstName+' '+audit.actor.lastName:'Manager'}</strong> {referenceAction(audit.action,audit.entity)}</>,meta:dateTimeLabel(audit.createdAt),change:referenceChange(audit.oldValue,audit.newValue)?<ChangeText text={referenceChange(audit.oldValue,audit.newValue)}/>:undefined}))}/>}/>}
+      </details>
     </>}
   </div>;
 }

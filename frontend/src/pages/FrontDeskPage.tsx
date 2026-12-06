@@ -52,7 +52,7 @@ export default function FrontDeskPage({ view = "appointments" }: { view?: FrontD
     const card = walkInCard.current;
     if (view !== "walk-in" || !card) return;
     // 16px matches the content padding left under the card on this page.
-    const fit = () => card.style.setProperty("--walkin-h", `${Math.max(560, Math.floor(window.innerHeight - (card.getBoundingClientRect().top + window.scrollY) - 16))}px`);
+    const fit = () => card.style.setProperty("--walkin-h", `${Math.max(420, Math.floor(window.innerHeight - (card.getBoundingClientRect().top + window.scrollY) - 16))}px`);
     fit();
     const frame = requestAnimationFrame(fit);
     // Content above the card (banner, alerts) can settle after the first paint; refit whenever it moves.

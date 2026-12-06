@@ -263,6 +263,13 @@ export default function PatientAppointments() {
   const [expandedCancelledId, setExpandedCancelledId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [sortMode, setSortMode] = useState<"auto" | "soonest" | "latest" | "doctor">("auto");
+  const [appointmentPage,setAppointmentPage]=useState(1);
+  const [appointmentPageSize,setAppointmentPageSize]=useState(()=>window.innerWidth<=640?2:8);
+  useEffect(()=>{
+    const update=()=>setAppointmentPageSize(window.innerWidth<=640?2:8);
+    window.addEventListener("resize",update);
+    return ()=>window.removeEventListener("resize",update);
+  },[]);
   const [pendingCancellation, setPendingCancellation] = useState<{ appointment: PatientAppointment; reason: string } | null>(null);
   const cancelDialogRef = useRef<HTMLElement>(null);
   const keepAppointmentRef = useRef<HTMLButtonElement>(null);
@@ -434,6 +441,13 @@ export default function PatientAppointments() {
   const visibleCancelled = order(cancelled.filter((item) => matches(needle, item.doctor.name, item.doctor.specialty, item.reason, item.visitPurpose, item.reference)));
   const tabTotal = activeTab === "upcoming" ? upcoming.length : activeTab === "past" ? past.length + missed.length : cancelled.length;
   const tabShown = activeTab === "cancelled" ? visibleCancelled.length : visibleAppointments.length;
+  const appointmentSourceCount=activeTab==="cancelled"?visibleCancelled.length:visibleAppointments.length;
+  const appointmentPageCount=Math.max(1,Math.ceil(appointmentSourceCount/appointmentPageSize));
+  const currentAppointmentPage=Math.min(appointmentPage,appointmentPageCount);
+  const pagedCancelled=visibleCancelled.slice((currentAppointmentPage-1)*appointmentPageSize,currentAppointmentPage*appointmentPageSize);
+  const pagedAppointments=visibleAppointments.slice((currentAppointmentPage-1)*appointmentPageSize,currentAppointmentPage*appointmentPageSize);
+  useEffect(()=>setAppointmentPage(1),[activeTab,search,sortMode,appointmentPageSize]);
+  useEffect(()=>{if(appointmentPage>appointmentPageCount)setAppointmentPage(appointmentPageCount)},[appointmentPage,appointmentPageCount]);
 
   function selectTab(tab: AppointmentTab) {
     setSearchParams(tab === "upcoming" ? {} : { tab });
@@ -516,18 +530,22 @@ export default function PatientAppointments() {
               <button className="button button-outline" type="button" onClick={() => setSearch("")}>Clear search</button>
             </div>
           ) : activeTab === "cancelled" && cancelled.length > 0 ? (
-            <div className="patient-appointments-grid">
-              {visibleCancelled.map((item) => <CancelledCard key={item.id} item={item} expanded={expandedCancelledId === item.slotId} onToggle={() => setExpandedCancelledId((current) => current === item.slotId ? null : item.slotId)} />)}
-            </div>
+            <>
+              <div className="patient-appointments-grid">
+                {pagedCancelled.map((item) => <CancelledCard key={item.id} item={item} expanded={expandedCancelledId === item.slotId} onToggle={() => setExpandedCancelledId((current) => current === item.slotId ? null : item.slotId)} />)}
+              </div>
+              {appointmentSourceCount>appointmentPageSize&&<nav className="hp-pagination" aria-label="Cancelled appointment pages"><span>{(currentAppointmentPage-1)*appointmentPageSize+1}–{Math.min(currentAppointmentPage*appointmentPageSize,appointmentSourceCount)} of {appointmentSourceCount}</span><div><button type="button" className="ad-mini" disabled={currentAppointmentPage===1} onClick={()=>setAppointmentPage(currentAppointmentPage-1)}>Previous</button><span>Page {currentAppointmentPage} of {appointmentPageCount}</span><button type="button" className="ad-mini" disabled={currentAppointmentPage===appointmentPageCount} onClick={()=>setAppointmentPage(currentAppointmentPage+1)}>Next</button></div></nav>}
+            </>
           ) : visibleAppointments.length > 0 ? (
             <>
             <div className="patient-appointments-grid">
-              {visibleAppointments.map((appointment) => "releasedAt" in appointment ? (
+              {pagedAppointments.map((appointment) => "releasedAt" in appointment ? (
                 <MissedCard key={`missed:${appointment.id}`} item={appointment} />
               ) : (
                 <AppointmentCard key={appointment.id} appointment={appointment} expanded={selectedAppointment?.id === appointment.id} onToggleDetails={toggleAppointmentDetails} onCancel={beginCancellation} onCheckIn={checkInAppointment} onViewReceipt={viewReceipt} busy={actionBusy} pendingCancel={pendingCancellation?.appointment.id === appointment.id} />
               ))}
             </div>
+            {appointmentSourceCount>appointmentPageSize&&<nav className="hp-pagination" aria-label="Appointment pages"><span>{(currentAppointmentPage-1)*appointmentPageSize+1}–{Math.min(currentAppointmentPage*appointmentPageSize,appointmentSourceCount)} of {appointmentSourceCount}</span><div><button type="button" className="ad-mini" disabled={currentAppointmentPage===1} onClick={()=>setAppointmentPage(currentAppointmentPage-1)}>Previous</button><span>Page {currentAppointmentPage} of {appointmentPageCount}</span><button type="button" className="ad-mini" disabled={currentAppointmentPage===appointmentPageCount} onClick={()=>setAppointmentPage(currentAppointmentPage+1)}>Next</button></div></nav>}
             </>
           ) : (
             <div className="patient-appointments-message">
