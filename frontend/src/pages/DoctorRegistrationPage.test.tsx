@@ -32,13 +32,58 @@ describe('doctor onboarding interaction states', () => {
     expect(screen.getByLabelText(/^Confirm password/)).toHaveAttribute('minlength', '8');
   });
 
+  it('reveals browser-filled passwords and keeps both values when hiding them again', () => {
+    renderPage();
+    const password = screen.getByLabelText(/^Password/) as HTMLInputElement;
+    const confirmation = screen.getByLabelText(/^Confirm password/) as HTMLInputElement;
+    const nativeSet = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    nativeSet.call(screen.getByLabelText(/^Email address/), 'autofill@example.test');
+    nativeSet.call(password, 'BrowserFilled@2026!');
+    nativeSet.call(confirmation, 'BrowserFilled@2026!');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show passwords' }));
+    expect(screen.getByLabelText(/^Password/)).toHaveValue('BrowserFilled@2026!');
+    expect(screen.getByLabelText(/^Confirm password/)).toHaveValue('BrowserFilled@2026!');
+    expect(screen.getByLabelText(/^Password/)).toHaveAttribute('type', 'text');
+    expect(screen.getByLabelText(/^Confirm password/)).toHaveAttribute('type', 'text');
+    expect(screen.getByLabelText(/^Password/)).not.toBe(password);
+    expect(screen.getByLabelText(/^Email address/)).toHaveValue('autofill@example.test');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show passwords' }));
+    expect(screen.getByLabelText(/^Password/)).toHaveAttribute('type', 'password');
+    expect(screen.getByLabelText(/^Confirm password/)).toHaveAttribute('type', 'password');
+    expect(screen.getByLabelText(/^Password/)).toHaveValue('BrowserFilled@2026!');
+    expect(screen.getByLabelText(/^Confirm password/)).toHaveValue('BrowserFilled@2026!');
+  });
+
+  it('uses browser-filled account values when continuing without an input event', async () => {
+    renderPage();
+    const nativeSet = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    const values = { firstName: 'Amina', lastName: 'Test', email: 'amina@example.test', phone: '+77001112233', iin: '881230500711', password: 'BrowserFilled@2026!', confirmPassword: 'BrowserFilled@2026!' };
+    for (const [key,value] of Object.entries(values)) nativeSet.call(document.getElementById('doctor-'+key),value);
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByRole('combobox', { name: 'Specialty' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Back$/ }));
+    expect(screen.getByLabelText(/^Email address/)).toHaveValue('amina@example.test');
+    expect(screen.getByLabelText(/^Password/)).toHaveValue('BrowserFilled@2026!');
+  });
+
   it('points to the invalid field without making the patient repeat their details', () => {
     renderPage(); fillAccount(); fireEvent.change(screen.getByLabelText(/^IIN/), { target: { value: '000000000000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(screen.getByLabelText(/^IIN/)).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByLabelText(/^IIN/)).toHaveFocus();
-    expect(screen.getByRole('alert')).toHaveTextContent('valid 12-digit IIN');
+    expect(screen.getByRole('alert')).toHaveTextContent('IIN printed on your ID document');
     expect(screen.getByLabelText(/^Email address/)).toHaveValue('amina@example.test');
+    expect(mocks.registerDoctor).not.toHaveBeenCalled();
+  });
+
+  it('explains a checksum mismatch separately from the IIN length', () => {
+    renderPage(); fillAccount();
+    fireEvent.change(screen.getByLabelText(/^IIN/), { target: { value: '123456789012' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('check digit does not match');
+    expect(screen.getByRole('alert')).toHaveTextContent('ID document');
+    expect(screen.getByLabelText(/^IIN/)).toHaveValue('123456789012');
+    expect(screen.getByLabelText(/^IIN/)).toHaveFocus();
     expect(mocks.registerDoctor).not.toHaveBeenCalled();
   });
 
