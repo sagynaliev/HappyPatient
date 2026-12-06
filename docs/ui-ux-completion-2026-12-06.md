@@ -511,3 +511,57 @@ Starting commit for this follow-up: `6572bf8436e2fb6a4791448e4c05a10c6072846e`, 
 - Lint: unavailable; no lint script exists.
 - No backend, database, API contract, or business-rule changes were made; backend acceptance was not rerun.
 - Browser API responses were synthetic mocks. Live backend persistence, all action-specific browser transactions, and production/provider behavior remain unverified in this focused pass.
+
+## Contextual feedback spacing and alignment - latest focused pass
+
+This section records the latest spacing/alignment verification and supersedes the earlier frontend-suite result above for current readiness. Earlier counts remain as historical results from their own runs; they are not combined with this run.
+
+### Changes and measured geometry
+
+- Scoped `managerInteractions.css` feedback wrapping and spacing so long category-row messages stay inside the visible mobile table viewport.
+- Scoped `redesign.css` appointment action-grid sizing and removed compounded margins around appointment feedback.
+- Scoped `assistant.css` so the optional AI launcher stays in document flow on `/appointments`, rather than covering appointment actions or feedback.
+- Category editor Save/Cancel controls had an 8 px gap. At 390×844, long error feedback wrapped inside the editor (x=50–340) rather than extending beyond the table viewport (before: right edge x≈397, viewport right edge x=355).
+- Front-desk IIN validation remained 10 px below its input; the invalid synthetic value remained in the field.
+- Pricing-modal error had an 8 px icon-to-copy gap and an 18 px gap to its action footer at 768×1024 and 390×844. Keyboard Enter submission kept the error inside the modal.
+- Appointment queued-cancellation feedback had 12 px vertical separation from the actions at 768×1024 and 390×844 (21.25 px at 1366×768). Undo success feedback had 12 px separation at tablet/mobile and 21.25 px at desktop. Both success and queued states remained attached to the appointment card.
+- Browser geometry for the current queue/undo run:
+
+| Viewport | Queued page-height ratio | Undo page-height ratio | Page width / viewport | Assistant overlap |
+|---|---:|---:|---:|---|
+| 1366×768 | 1.292 | 1.292 | 1366 / 1366 | None |
+| 768×1024 | 1.250 | 1.201 | 768 / 768 | None |
+| 390×844 | 1.347 | 1.280 | 390 / 390 | None |
+
+No page-level horizontal overflow was measured in these states. The Manager categories table remains locally horizontally scrollable on narrow screens for its extra columns; this is separate from document overflow, and its feedback is constrained to the visible editor area.
+
+### Browser and visual verification
+
+All browser requests in this focused pass used synthetic session identities and mocked API responses; no database or live backend transaction was involved.
+
+- Manager category editor: error, retained input, success, and cancel states checked at 1366×768, 768×1024, and 390×844. The error and success appeared once, beside the selected record. The category success was announced as `role="status"` with `aria-atomic="true"`; Tab reached its dismiss button with `:focus-visible`, and Enter dismissed it.
+- Pricing modal: error state checked visually at 768×1024 and 390×844; keyboard submission checked at mobile width. Error stayed inside the modal and beside its controls.
+- Front-desk walk-in: IIN field error checked at all three viewports; the invalid value was preserved and the error remained beneath its field.
+- Patient appointments: queued cancellation and Undo success exercised at all three viewports. Expanded appointment details and the assistant open/close state were also checked; assistant and appointment controls did not intersect. Queue feedback had no duplicate floating toast.
+- Screenshots were visually inspected, not only generated. Current evidence is in the session files directory `/Users/alikhansagyn/.copilot/session-state/88bff000-4537-42f0-9ff4-51aa70b0fd73/files`: `feedback-patient-queued-390-current.png` (full page), `feedback-patient-queued-390-viewport-current.png` (initial viewport), `feedback-patient-undo-1366-current.png`, `feedback-category-error-390-after.png`, `feedback-category-success-390-after.png`, `feedback-modal-error-390-verified.png`, and `feedback-frontdesk-iin-error-retained-390.png`. The full-page mobile queue image showed all actions and Undo; Undo falls below the initial viewport and remains reachable by normal scrolling. The assistant sits below the card. The desktop Undo screenshot showed the message within the appointment card; category and modal error screenshots showed readable wrapping without clipping. In the initial mobile viewport, the skip link was not focused and remained outside the visible viewport.
+
+### Current validation and remaining limitations
+
+- Frontend typecheck: passed.
+- Frontend production build: passed.
+- Focused regression tests: 5 files, 30 passed, 0 skipped.
+- Full frontend suite before the deterministic dashboard-fixture correction: 30 files; 29 passed and 1 failed; 133 tests passed, 1 failed, 0 skipped. The failure was `DoctorDashboard.test.tsx`, which expected a `+2 more visits today` link that was absent.
+- `git diff --check`: passed after the final test and report changes.
+- Lint: unavailable; no lint script exists.
+- Doctor verification/practice address, schedule changes, visit notes/treatments, authentication, and other Manager workflows were not individually triggered in this browser pass. They were source-reviewed and/or covered by regression tests, but are not claimed as visually verified here. Browser mocks do not establish live API persistence, database outcomes, or hosted-provider behavior.
+- No business logic, API, database, or external provider configuration was changed.
+
+## Doctor dashboard test clock boundary - latest verification
+
+- Reproduced the test failure without changing dashboard code by freezing the test clock at `2026-12-06T18:55:00.000Z` (23:55 on the 2026-12-06 Asia/Almaty clinic day) while keeping its `Date.now() + 6–30 minutes` visit fixture. All five generated visit timestamps then belonged to the next clinic calendar day; the dashboard correctly rendered no `.dw-agenda` for today, and the test failed before its pagination assertion.
+- Corrected only the test fixture: the clock remains fixed near midnight and the five visit timestamps are now explicitly on the same clinic calendar day. The test still asserts exactly three patient entries and a working “+2 more visits today” link. `vi.useRealTimers()` runs after each test to restore the real clock.
+- No production dashboard behavior was changed.
+- Targeted `DoctorDashboard.test.tsx`: 2 passed, 0 skipped.
+- Complete frontend suite after the fixture fix: 30 files passed; 134 tests passed, 0 failed, 0 skipped.
+- Frontend typecheck: passed. Production build: passed.
+- `git diff --check`: passed after the final test and report changes.
