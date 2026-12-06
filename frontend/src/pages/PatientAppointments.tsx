@@ -5,10 +5,9 @@ import { notifyNotificationsChanged } from "../lib/notificationEvents";
 import { ReceiptDialog } from "../components/ReceiptView";
 import { MiniCalendar } from "../components/MiniCalendar";
 import { Icon } from "../components/Icons";
-import { FloatingNotice } from "../components/FloatingNotice";
 import { VisitCostData, VisitPriceReceipt } from "../components/VisitPriceReceipt";
+import { ActionFeedback } from "../components/ActionFeedback";
 import "../styles/patientAppointments.css";
-import { showToast, toast } from "../lib/toast";
 
 type AppointmentTab = "upcoming" | "past" | "cancelled";
 
@@ -85,6 +84,8 @@ function AppointmentCard({
   onViewReceipt,
   busy,
   pendingCancel,
+  actionFeedback,
+  onUndoCancel,
 }: {
   appointment: PatientAppointment;
   expanded: boolean;
@@ -94,6 +95,8 @@ function AppointmentCard({
   onViewReceipt: (appointment: PatientAppointment) => void;
   busy: boolean;
   pendingCancel: boolean;
+  actionFeedback?: { variant: "success" | "error"; message: string };
+  onUndoCancel: () => void;
 }) {
   const isFuture = Date.parse(appointment.startAt) > Date.now();
   const start = new Date(appointment.startAt);
@@ -135,23 +138,27 @@ function AppointmentCard({
           {!expanded && <div><dt><AppointmentIcon kind="fee" /> <span className="sr-only">Visit price</span></dt><dd>{formatFee(appointment.priceKzt===undefined?appointment.doctor.consultationFee:appointment.priceKzt)}</dd></div>}
         </dl>
 
-        <div className="patient-appointment-actions">
+        <div className="pa-action-area">
           {appointment.status === "BOOKED" && isFuture && !canCheckIn(appointment) && (
             <small className="patient-appointment-hint">Check-in opens 30 minutes before your visit</small>
           )}
-          <button className="button button-outline" type="button" aria-expanded={expanded} aria-controls={`pa-details-${appointment.id}`} aria-label={`${expanded ? "Hide" : "View"} details for ${appointment.doctor.name}`} onClick={() => onToggleDetails(appointment)}>
-            {expanded ? "Hide details" : "View details"}
-          </button>
-          {appointment.status === "BOOKED" && isFuture && appointment.doctor.id && (
-            <Link className="button button-outline pa-change" to={`/doctors/${appointment.doctor.id}/schedule?reschedule=${encodeURIComponent(appointment.id)}`} aria-label={`Change booking with ${appointment.doctor.name}`}>Change booking</Link>
-          )}
-          {appointment.status === "BOOKED" && isFuture && (
-            <button className="button button-outline pa-cancel" type="button" disabled={busy || pendingCancel} aria-label={`Cancel appointment with ${appointment.doctor.name}`} onClick={(event) => onCancel(appointment, event.currentTarget)}>{pendingCancel ? "Cancelling…" : "Cancel"}</button>
-          )}
-          {canCheckIn(appointment) && (
-            <button className="button" type="button" disabled={busy} onClick={() => onCheckIn(appointment)}>Confirm arrival</button>
-          )}
+          <div className="patient-appointment-actions">
+            <button className="button button-outline" type="button" aria-expanded={expanded} aria-controls={`pa-details-${appointment.id}`} aria-label={`${expanded ? "Hide" : "View"} details for ${appointment.doctor.name}`} onClick={() => onToggleDetails(appointment)}>
+              {expanded ? "Hide details" : "View details"}
+            </button>
+            {appointment.status === "BOOKED" && isFuture && appointment.doctor.id && (
+              <Link className="button button-outline pa-change" to={`/doctors/${appointment.doctor.id}/schedule?reschedule=${encodeURIComponent(appointment.id)}`} aria-label={`Change booking with ${appointment.doctor.name}`}>Change booking</Link>
+            )}
+            {appointment.status === "BOOKED" && isFuture && (
+              <button className="button button-outline pa-cancel" type="button" disabled={busy || pendingCancel} aria-label={`Cancel appointment with ${appointment.doctor.name}`} onClick={(event) => onCancel(appointment, event.currentTarget)}>{pendingCancel ? "Cancelling…" : "Cancel"}</button>
+            )}
+            {canCheckIn(appointment) && (
+              <button className="button" type="button" disabled={busy} onClick={() => onCheckIn(appointment)}>Confirm arrival</button>
+            )}
+          </div>
         </div>
+        {pendingCancel&&<div className="pa-cancel-pending" role="status"><Icon name="info" size={18}/><span>Cancellation queued. Undo within 10 seconds to keep this appointment.</span><button type="button" className="button button-outline" onClick={onUndoCancel}>Undo</button></div>}
+        {actionFeedback && <ActionFeedback variant={actionFeedback.variant}>{actionFeedback.message}</ActionFeedback>}
         <section id={`pa-details-${appointment.id}`} className="pa-inline-details" hidden={!expanded} aria-label={`Details for ${appointment.doctor.name}`}>
           <dl className="pa-detail-list">
             <div><dt>Doctor</dt><dd>{appointment.doctor.name}</dd></div>
@@ -203,7 +210,7 @@ function MissedCard({ item }: { item: MissedAppointment }) {
   );
 }
 
-function CancelledCard({ item, expanded, onToggle }: { item: CancelledAppointment; expanded: boolean; onToggle: () => void }) {
+function CancelledCard({ item, expanded, onToggle, actionFeedback }: { item: CancelledAppointment; expanded: boolean; onToggle: () => void; actionFeedback?: { variant: "success" | "error"; message: string } }) {
   const start = new Date(item.startAt);
   const month = new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "Asia/Almaty" }).format(start);
   const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", timeZone: "Asia/Almaty" }).format(start);
@@ -226,6 +233,7 @@ function CancelledCard({ item, expanded, onToggle }: { item: CancelledAppointmen
         </dl>
         <p className="pa-cancel-reason"><strong>Reason:</strong> {item.reason}</p>
         <small className="pa-cancel-when">Cancelled on {cancelledOn}</small>
+        {actionFeedback && <ActionFeedback variant={actionFeedback.variant}>{actionFeedback.message}</ActionFeedback>}
         <button className="button button-outline" type="button" aria-expanded={expanded} aria-controls={`pa-details-${item.slotId}`} onClick={onToggle}>{expanded ? "Hide details" : "View details"}</button>
         <section id={`pa-details-${item.slotId}`} className="pa-inline-details" hidden={!expanded} aria-label={`Cancelled visit details for ${item.doctor.name}`}>
           <dl className="pa-detail-list"><div><dt>Visit purpose</dt><dd>{item.visitPurpose || "Not provided"}</dd></div><div><dt>Date</dt><dd>{formatDate(item.startAt)}</dd></div><div><dt>Time · Asia/Almaty (UTC+5)</dt><dd>{formatTime(item.startAt)}–{formatTime(item.endAt)}</dd></div><div><dt>Office</dt><dd>{item.doctor.office || "Not listed"}</dd></div><div><dt>Booking ID</dt><dd>{item.reference || item.slotId}</dd></div><div><dt>Status</dt><dd>Cancelled</dd></div></dl>
@@ -251,7 +259,7 @@ export default function PatientAppointments() {
   const [error, setError] = useState("");
   const [selectedAppointment, setSelectedAppointment] = useState<PatientAppointment | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
-  const [actionMessage, setActionMessage] = useState("");
+  const [actionFeedback, setActionFeedback] = useState<{ appointmentId: string; variant: "success" | "error"; message: string } | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [cancelled, setCancelled] = useState<CancelledAppointment[]>([]);
   const [missed, setMissed] = useState<MissedAppointment[]>([]);
@@ -374,17 +382,25 @@ export default function PatientAppointments() {
 
   async function commitCancellation(pending: { appointment: PatientAppointment; reason: string }) {
     setPendingCancellation(null);
-    setActionBusy(true); setActionMessage("");
+    setActionBusy(true); setActionFeedback(null);
     try {
       await authApi.cancelAppointment(pending.appointment.id, pending.reason);
-      setActionMessage("Appointment cancelled. The doctor has been told why, and the visit is now in your Cancelled tab.");
-      showToast({ tone: "error", title: "Appointment cancelled", message: "The time is free for other patients. Find it in the Cancelled tab.", durationMs: 5000 });
+      setActionFeedback({ appointmentId: pending.appointment.id, variant: "success", message: `Appointment with ${pending.appointment.doctor.name} cancelled. The visit is now in your Cancelled tab.` });
       notifyNotificationsChanged();
       await loadAppointments();
+      selectTab("cancelled");
     }
-    catch (cause: unknown) { setActionMessage(cause instanceof Error ? cause.message : "Cancellation failed."); toast.error("Cancellation failed", cause instanceof Error ? cause.message : undefined); }
+    catch (cause: unknown) { setActionFeedback({ appointmentId: pending.appointment.id, variant: "error", message: cause instanceof Error ? cause.message : "Cancellation failed." }); }
     finally { setActionBusy(false); }
   }
+
+  const commitCancellationRef = useRef(commitCancellation);
+  commitCancellationRef.current = commitCancellation;
+  useEffect(() => {
+    if (!pendingCancellation) return;
+    const timer = window.setTimeout(() => { void commitCancellationRef.current(pendingCancellation); }, 10_000);
+    return () => window.clearTimeout(timer);
+  }, [pendingCancellation]);
 
   function queueCancellation() {
     if (!cancelTarget || finalReason.length < 3) return;
@@ -398,8 +414,7 @@ export default function PatientAppointments() {
     if (!pendingCancellation) return;
     // Cancellation is intentionally deferred in this page only; closing or navigating away unmounts the timer, so no request is sent.
     setPendingCancellation(null);
-    setActionMessage("Cancellation undone. Your appointment remains booked.");
-    toast.info("Cancellation undone", "Your appointment remains booked.");
+    setActionFeedback({ appointmentId: pendingCancellation.appointment.id, variant: "success", message: `Cancellation undone. Your appointment with ${pendingCancellation.appointment.doctor.name} remains booked.` });
   }
 
   function beginCancellation(appointment: PatientAppointment, trigger: HTMLButtonElement) {
@@ -408,22 +423,22 @@ export default function PatientAppointments() {
   }
 
   async function checkInAppointment(appointment: PatientAppointment) {
-    setActionBusy(true); setActionMessage("");
+    setActionBusy(true); setActionFeedback(null);
     try {
       const result = await authApi.checkInAppointment(appointment.id);
-      setActionMessage(`Arrival confirmed for ${result.reference}. Your status is now “Checked in”.`);
-      toast.success("You’re checked in", `${result.reference} · your receipt is ready.`);
+      setActionFeedback({ appointmentId: appointment.id, variant: "success", message: `Arrival confirmed for ${result.reference}. Your status is now “Checked in”.` });
       notifyNotificationsChanged();
       await loadAppointments();
       setReceipt((await authApi.receipt(appointment.id)).receipt);
     }
-    catch (cause: unknown) { setActionMessage(cause instanceof Error ? cause.message : "Check-in failed."); toast.error("Check-in failed", cause instanceof Error ? cause.message : undefined); }
+    catch (cause: unknown) { setActionFeedback({ appointmentId: appointment.id, variant: "error", message: cause instanceof Error ? cause.message : "Check-in failed." }); }
     finally { setActionBusy(false); }
   }
 
   async function viewReceipt(appointment: PatientAppointment) {
+    setActionFeedback(null);
     try { setReceipt((await authApi.receipt(appointment.id)).receipt); }
-    catch (cause: unknown) { setActionMessage(cause instanceof Error ? cause.message : "Receipt is not available."); }
+    catch (cause: unknown) { setActionFeedback({ appointmentId: appointment.id, variant: "error", message: cause instanceof Error ? cause.message : "Receipt is not available." }); }
   }
 
   // Search and sort apply to the open tab. "auto" keeps each tab's natural order: upcoming soonest first, past and cancelled latest first.
@@ -512,8 +527,6 @@ export default function PatientAppointments() {
           </div>
         )}
 
-        {actionMessage && <div className="alert success" role="status">{actionMessage}</div>}
-
         <div id="appointments-panel" role="tabpanel" aria-labelledby={`appointments-tab-${activeTab}`} tabIndex={0}>
           {loading ? (
             <div className="patient-appointments-grid"><AppointmentSkeleton /><AppointmentSkeleton /></div>
@@ -532,7 +545,7 @@ export default function PatientAppointments() {
           ) : activeTab === "cancelled" && cancelled.length > 0 ? (
             <>
               <div className="patient-appointments-grid">
-                {pagedCancelled.map((item) => <CancelledCard key={item.id} item={item} expanded={expandedCancelledId === item.slotId} onToggle={() => setExpandedCancelledId((current) => current === item.slotId ? null : item.slotId)} />)}
+                {pagedCancelled.map((item) => <CancelledCard key={item.id} item={item} expanded={expandedCancelledId === item.slotId} onToggle={() => setExpandedCancelledId((current) => current === item.slotId ? null : item.slotId)} actionFeedback={actionFeedback?.appointmentId===item.slotId?actionFeedback:undefined} />)}
               </div>
               {appointmentSourceCount>appointmentPageSize&&<nav className="hp-pagination" aria-label="Cancelled appointment pages"><span>{(currentAppointmentPage-1)*appointmentPageSize+1}–{Math.min(currentAppointmentPage*appointmentPageSize,appointmentSourceCount)} of {appointmentSourceCount}</span><div><button type="button" className="ad-mini" disabled={currentAppointmentPage===1} onClick={()=>setAppointmentPage(currentAppointmentPage-1)}>Previous</button><span>Page {currentAppointmentPage} of {appointmentPageCount}</span><button type="button" className="ad-mini" disabled={currentAppointmentPage===appointmentPageCount} onClick={()=>setAppointmentPage(currentAppointmentPage+1)}>Next</button></div></nav>}
             </>
@@ -542,7 +555,7 @@ export default function PatientAppointments() {
               {pagedAppointments.map((appointment) => "releasedAt" in appointment ? (
                 <MissedCard key={`missed:${appointment.id}`} item={appointment} />
               ) : (
-                <AppointmentCard key={appointment.id} appointment={appointment} expanded={selectedAppointment?.id === appointment.id} onToggleDetails={toggleAppointmentDetails} onCancel={beginCancellation} onCheckIn={checkInAppointment} onViewReceipt={viewReceipt} busy={actionBusy} pendingCancel={pendingCancellation?.appointment.id === appointment.id} />
+                <AppointmentCard key={appointment.id} appointment={appointment} expanded={selectedAppointment?.id === appointment.id} onToggleDetails={toggleAppointmentDetails} onCancel={beginCancellation} onCheckIn={checkInAppointment} onViewReceipt={viewReceipt} busy={actionBusy} pendingCancel={pendingCancellation?.appointment.id === appointment.id} onUndoCancel={undoCancellation} actionFeedback={actionFeedback?.appointmentId===appointment.id?actionFeedback:undefined} />
               ))}
             </div>
             {appointmentSourceCount>appointmentPageSize&&<nav className="hp-pagination" aria-label="Appointment pages"><span>{(currentAppointmentPage-1)*appointmentPageSize+1}–{Math.min(currentAppointmentPage*appointmentPageSize,appointmentSourceCount)} of {appointmentSourceCount}</span><div><button type="button" className="ad-mini" disabled={currentAppointmentPage===1} onClick={()=>setAppointmentPage(currentAppointmentPage-1)}>Previous</button><span>Page {currentAppointmentPage} of {appointmentPageCount}</span><button type="button" className="ad-mini" disabled={currentAppointmentPage===appointmentPageCount} onClick={()=>setAppointmentPage(currentAppointmentPage+1)}>Next</button></div></nav>}
@@ -635,8 +648,6 @@ export default function PatientAppointments() {
           </section>
         </div>
       )}
-
-      {pendingCancellation && <FloatingNotice tone="error" title="Appointment cancelled" message="Changed your mind? You can undo for a few seconds." actions={[{ label: "Undo", variant: "primary", onClick: undoCancellation }]} timeoutMs={10_000} pauseOnInteraction={false} onTimeout={() => { void commitCancellation(pendingCancellation); }} />}
 
       {receipt && <ReceiptDialog receipt={receipt} onClose={() => setReceipt(null)} />}
     </section>

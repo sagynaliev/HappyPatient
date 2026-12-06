@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { authApi, TreatmentChoice, VisitTreatment } from "../lib/api";
-import { toast } from "../lib/toast";
 import { Icon } from "./Icons";
+import { ActionFeedback } from "./ActionFeedback";
 
 export const money = (value: number) => `${new Intl.NumberFormat("en-US").format(value)} KZT`;
 const time = (iso: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
@@ -14,6 +14,7 @@ export function useVisitTreatments(slotId: string, enabled: boolean, refreshKey 
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<{variant:"success"|"error";message:string}|null>(null);
 
   useEffect(() => {
     if (!enabled) return;
@@ -22,7 +23,7 @@ export function useVisitTreatments(slotId: string, enabled: boolean, refreshKey 
     setError("");
     authApi.visitTreatments(slotId)
       .then((result) => { if (active) { setAdded(result.added); setAvailable(result.available); setEditable(result.editable); } })
-      .catch(() => { if (active) { setError("Treatments could not be loaded. Close this dialog and try again."); toast.error("Treatments could not be loaded"); } })
+      .catch(() => { if (active) setError("Treatments could not be loaded. Close this dialog and try again."); })
       .finally(() => { if (active) setLoaded(true); });
     return () => { active = false; };
   }, [slotId, enabled, refreshKey]);
@@ -30,13 +31,14 @@ export function useVisitTreatments(slotId: string, enabled: boolean, refreshKey 
   /** Adds each chosen treatment as many times as asked; stops at the first refusal and keeps what was saved. */
   const add = useCallback(async (picks: Array<{ key: string; count: number }>) => {
     setBusy(true);
+    setFeedback(null);
     const saved: VisitTreatment[] = [];
     try {
       for (const pick of picks) saved.push((await authApi.addVisitTreatment(slotId, pick.key, pick.count)).treatment);
-      toast.success(saved.length === 1 ? "Treatment added" : `${saved.length} treatments added`, money(saved.reduce((sum, item) => sum + item.amountKzt, 0)));
+      setFeedback({variant:"success",message:`${saved.length} ${saved.length===1?"treatment":"treatments"} added · ${money(saved.reduce((sum,item)=>sum+item.amountKzt,0))}.`});
       return true;
     } catch (caught) {
-      toast.error("Treatment not added", caught instanceof Error ? caught.message : "Try again.");
+      setFeedback({variant:"error",message:`${saved.length?`${saved.length} treatment${saved.length===1?"":"s"} saved. `:""}${caught instanceof Error?caught.message:"Treatment could not be added. Try again."}`});
       return false;
     } finally {
       if (saved.length) setAdded((current) => [...current, ...saved]);
@@ -46,17 +48,18 @@ export function useVisitTreatments(slotId: string, enabled: boolean, refreshKey 
 
   const remove = useCallback(async (item: VisitTreatment) => {
     setBusy(true);
-    try { await authApi.removeVisitTreatment(slotId, item.id); setAdded((current) => current.filter((row) => row.id !== item.id)); toast.neutral("Treatment removed", item.name); }
-    catch (caught) { toast.error("Treatment not removed", caught instanceof Error ? caught.message : "Try again."); }
+    setFeedback(null);
+    try { await authApi.removeVisitTreatment(slotId, item.id); setAdded((current) => current.filter((row) => row.id !== item.id)); setFeedback({variant:"success",message:`${item.name} removed from this visit.`}); }
+    catch (caught) { setFeedback({variant:"error",message:`${item.name} could not be removed. ${caught instanceof Error?caught.message:"Try again."}`}); }
     finally { setBusy(false); }
   }, [slotId]);
 
-  return { added, available, editable, loaded, error, busy, add, remove };
+  return { added, available, editable, loaded, error, busy, feedback, add, remove };
 }
 
 /** The visit's treatments as one timeline record: each line with its price, the total, and Remove while still editable. */
-export function TreatmentTimelineBlock({ items, editable, busy, onRemove }: { items: VisitTreatment[]; editable: boolean; busy: boolean; onRemove: (item: VisitTreatment) => void }) {
-  if (items.length === 0) return null;
+export function TreatmentTimelineBlock({ items, editable, busy, onRemove, feedback }: { items: VisitTreatment[]; editable: boolean; busy: boolean; onRemove: (item: VisitTreatment) => void; feedback?: {variant:"success"|"error";message:string}|null }) {
+  if (items.length === 0 && !feedback) return null;
   const total = items.reduce((sum, item) => sum + item.amountKzt, 0);
   return (
     <article className="mh-treatments" aria-label="Treatments in this visit">
@@ -64,7 +67,8 @@ export function TreatmentTimelineBlock({ items, editable, busy, onRemove }: { it
         <span className="mh-treatments-chip"><Icon name="spark" size={14} /> Treatments</span>
         <strong>{money(total)}</strong>
       </header>
-      <ul>
+      {feedback&&<ActionFeedback variant={feedback.variant}>{feedback.message}</ActionFeedback>}
+      {items.length>0&&<ul>
         {items.map((item) => (
           <li key={item.id}>
             <span className="mh-treatments-name">{item.name}<small>{item.quantity??1} × {money(item.unitPriceKzt??item.amountKzt)}{item.code?" · "+item.code:""}</small></span>
@@ -73,14 +77,14 @@ export function TreatmentTimelineBlock({ items, editable, busy, onRemove }: { it
             {editable && <button type="button" className="mh-treatments-remove" disabled={busy} aria-label={`Remove ${item.name}`} onClick={() => onRemove(item)}><Icon name="close" size={15} /></button>}
           </li>
         ))}
-      </ul>
-      <p>The patient sees these in the visit's price breakdown.</p>
+      </ul>}
+      {items.length>0&&<p>The patient sees these in the visit's price breakdown.</p>}
     </article>
   );
 }
 
 /** Pick treatments the way services are added at a salon desk: search, +/- per item, then one Add. */
-export function AddTreatmentDialog({ available, specialty, busy, loading = false, error = "", onAdd, onClose }: { available: TreatmentChoice[]; specialty?: string; busy: boolean; loading?: boolean; error?: string; onAdd: (picks: Array<{ key: string; count: number }>) => Promise<boolean>; onClose: () => void }) {
+export function AddTreatmentDialog({ available, specialty, busy, loading = false, error = "", feedback, onAdd, onClose }: { available: TreatmentChoice[]; specialty?: string; busy: boolean; loading?: boolean; error?: string; feedback?: {variant:"success"|"error";message:string}|null; onAdd: (picks: Array<{ key: string; count: number }>) => Promise<boolean>; onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [counts, setCounts] = useState<Record<string, number>>({});
   const searchRef = useRef<HTMLInputElement>(null);
@@ -146,6 +150,7 @@ export function AddTreatmentDialog({ available, specialty, busy, loading = false
               </section>
             ))}
         </div>
+        {feedback?.variant==="error"&&<ActionFeedback variant="error">{feedback.message}</ActionFeedback>}
         <footer className="tr-foot">
           <span>{pickedCount ? `${pickedCount} selected · ${money(pickedTotal)}` : "Nothing selected"}</span>
           <button type="button" className="dw-button" disabled={!pickedCount || busy || loading || Boolean(error)} onClick={() => void submit()}>{busy ? "Adding…" : "Add"}</button>

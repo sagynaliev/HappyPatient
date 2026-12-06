@@ -64,6 +64,14 @@
   .mp-page .mp-row-actions .ad-mini { flex: 1; min-height: 44px; font-size: 12px; }
   .action-feedback .action-feedback-dismiss { width: 40px; height: 40px; }
   .ad-reference-categories .ad-category-form { flex-basis: 100%; }
+  .ad-reference-categories .ad-category-editor-row .ad-inline-form { width: 100%; max-width: calc(100vw - 100px); flex-wrap: nowrap; gap: 8px; }
+  .ad-reference-categories .ad-category-editor-row .ad-inline-form label { flex: 1 1 0; min-width: 0; max-width: none; }
+  .ad-reference-categories .ad-category-editor-row .ad-inline-form input { min-width: 0; }
+  .ad-reference-categories .ad-category-editor-row .ad-inline-form button { flex: 0 0 auto; padding-inline: 12px; }
+}
+@media (max-width: 340px) {
+  .ad-reference-categories .ad-category-editor-row .ad-inline-form { flex-wrap: wrap; }
+  .ad-reference-categories .ad-category-editor-row .ad-inline-form label { flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .ss-field .ss-control { transition: none; } }
 .ad-ops .ad-category-feedback-row td { padding-top: 0; border-top: 0; }

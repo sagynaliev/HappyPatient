@@ -2,7 +2,7 @@ import { FormEvent, ReactNode, useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { Icon } from './Icons';
 import '../styles/medicalHistory.css';
-import { toast } from '../lib/toast';
+import { ActionFeedback } from './ActionFeedback';
 
 export const categoryLabels = { test: 'Tests', anamnesis: 'Anamnesis', conclusion: 'Conclusions' };
 /** "1 Test", "2 Tests": the per-visit counts read as plain English. */
@@ -92,7 +92,11 @@ function VisitGroup({ group, open, onToggle, newId, newLabel, onEdit }: { group:
         <span className="mh-group-meta">{doctors.size === 1 ? doctorName(first) : `${doctors.size} doctors`}{first.specialty ? ` · ${first.specialty}` : ''}</span>
       </span>
       <span className="mh-group-tally">{tally.map(([key, count]) => <span key={key} className={`mh-pill is-${key}`}>{countLabel(key, count)}</span>)}</span>
-      <Icon name="arrow-right" size={18} className="mh-group-chevron" />
+      <span
+        className="mh-group-disclosure"
+        aria-hidden="true"
+        aria-label={open ? "Collapse visit" : "Expand visit"}
+      >{open ? "−" : "+"}</span>
     </button>
     {open && <div className="mh-group-body" id={panelId}>{group.entries.map(entry => <MedicalEntryCard key={entry.id} entry={entry} showDoctor={doctors.size > 1} isNew={entry.id === newId} newLabel={newLabel} onEdit={onEdit} />)}</div>}
   </li>;
@@ -152,19 +156,22 @@ export function MedicalNoteForm({ appointmentId, onSave, onCancel, savedCount = 
   const [category, setCategory] = useState<MedicalCategory>(entry?.category ?? 'anamnesis');
   const [title, setTitle] = useState(entry?.title ?? ''); const [body, setBody] = useState(entry?.body ?? '');
   const [rows, setRows] = useState<ResultRow[]>(() => (entry?.results ?? []).map(toRow));
-  const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(''); const [errorField,setErrorField]=useState<'title'|'body'|'results'|'form'|null>(null); const [busy, setBusy] = useState(false);
   const isTest = category === 'test';
+  const fail=(message:string,field:'title'|'body'|'results'|'form'='form')=>{setError(message);setErrorField(field);};
+  const changeCategory=(next:MedicalCategory)=>{setCategory(next);if(errorField==='results'){setError('');setErrorField(null);}};
   async function submit(event: FormEvent) {
-    event.preventDefault(); setError('');
+    event.preventDefault(); setError('');setErrorField(null);
     const filled = isTest ? rows.filter(row => row.name.trim() || row.value.trim()) : [];
     const results: LabResult[] = [];
     for (const row of filled) {
       const value = parseNumber(row.value); const low = row.low.trim() ? parseNumber(row.low) : null; const high = row.high.trim() ? parseNumber(row.high) : null;
-      if (!row.name.trim() || value === null || Number.isNaN(value)) { setError('Each result needs a name and a numeric value, for example Hemoglobin 118.'); return; }
-      if (Number.isNaN(low) || Number.isNaN(high) || (low !== null && high !== null && low > high)) { setError(`Check the normal range of ${row.name.trim()}: use numbers, low before high.`); return; }
+      if (!row.name.trim() || value === null || Number.isNaN(value)) { fail('Each result needs a name and a numeric value, for example Hemoglobin 118.','results'); return; }
+      if (Number.isNaN(low) || Number.isNaN(high) || (low !== null && high !== null && low > high)) { fail(`Check the normal range of ${row.name.trim()}: use numbers, low before high.`,'results'); return; }
       results.push({ name: row.name.trim().slice(0, 80), value, unit: row.unit.trim().slice(0, 20), low, high });
     }
-    if (!title.trim() || title.trim().length > 120 || body.trim().length > 5000 || (!body.trim() && !results.length)) { setError(isTest ? 'Enter a title and at least one result or a note.' : 'Enter a title (1–120) and note (1–5000 characters).'); return; }
+    if (!title.trim() || title.trim().length > 120) { fail('Enter a title between 1 and 120 characters.','title'); return; }
+    if (body.trim().length > 5000 || (!body.trim() && !results.length)) { fail(isTest ? 'Enter at least one result or a note.' : 'Enter a note between 1 and 5000 characters.','body'); return; }
     setBusy(true);
     try {
       const content = { category, title: title.trim(), body: body.trim(), results };
@@ -174,19 +181,21 @@ export function MedicalNoteForm({ appointmentId, onSave, onCancel, savedCount = 
       if (!entry) { setTitle(''); setBody(''); setRows([]); }
       onSave(result.entry);
     }
-    catch (caught) { setError(entry && caught instanceof Error && caught.message ? caught.message : 'Unable to save the note. Please try again.'); }
+    catch (caught) { fail(entry && caught instanceof Error && caught.message ? caught.message : 'Unable to save the note. Please try again.'); }
     finally { setBusy(false); }
   }
   return <form className={`mh-form${chips ? ' is-inline' : ''}`} onSubmit={submit} noValidate>
     <h3>{savedCount ? 'Add another note' : chips ? 'Write a note' : 'Add medical note'}</h3>
     {savedCount > 0 && <p className="mh-alert is-success" role="status"><Icon name="check" size={16} /> {savedCount === 1 ? 'Note saved' : `${savedCount} notes saved`} — it is highlighted below. Add another or close the form.</p>}
-    {error && <p id="mh-form-error" className="alert error" role="alert">{error}</p>}
+    {error && errorField==='form' && <p id="mh-form-error" className="alert error" role="alert">{error}</p>}
     {chips
-      ? <fieldset className="mh-category-chips"><legend>Category</legend>{(Object.keys(categoryLabels) as MedicalCategory[]).map(key => <button type="button" key={key} className={`is-${key}`} aria-pressed={category === key} disabled={busy} onClick={() => setCategory(key)}><Icon name={categoryIcons[key]} size={15} /> {categoryLabels[key]}</button>)}</fieldset>
-      : <><label htmlFor="mh-category">Category</label><select id="mh-category" value={category} onChange={event => setCategory(event.target.value as MedicalCategory)} disabled={busy} required>{Object.entries(categoryLabels).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></>}
-    <label htmlFor="mh-title">Title</label><input id="mh-title" autoFocus={chips} value={title} maxLength={120} required disabled={busy} aria-describedby={error ? 'mh-form-error' : undefined} onChange={event => setTitle(event.target.value)} />
-    {isTest && <ResultsEditor rows={rows} onChange={setRows} disabled={busy} />}
-    <label htmlFor="mh-body">{isTest ? 'Comment (optional when results are entered)' : 'Note'}</label><textarea id="mh-body" value={body} maxLength={5000} rows={isTest ? 3 : 7} required={!isTest} disabled={busy} aria-describedby={`mh-counter${error ? ' mh-form-error' : ''}`} onChange={event => setBody(event.target.value)} />
+      ? <fieldset className="mh-category-chips"><legend>Category</legend>{(Object.keys(categoryLabels) as MedicalCategory[]).map(key => <button type="button" key={key} className={`is-${key}`} aria-pressed={category === key} disabled={busy} onClick={() => changeCategory(key)}><Icon name={categoryIcons[key]} size={15} /> {categoryLabels[key]}</button>)}</fieldset>
+      : <><label htmlFor="mh-category">Category</label><select id="mh-category" value={category} onChange={event => changeCategory(event.target.value as MedicalCategory)} disabled={busy} required>{Object.entries(categoryLabels).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></>}
+    <label htmlFor="mh-title">Title</label><input id="mh-title" autoFocus={chips} value={title} maxLength={120} required disabled={busy} aria-invalid={errorField==='title'} aria-describedby={errorField==='title'?'mh-title-error':undefined} onChange={event => {setTitle(event.target.value);if(errorField==='title'){setError('');setErrorField(null);}}} />
+    {errorField==='title'&&<small id="mh-title-error" className="field-error" role="alert">{error}</small>}
+    {isTest && <><ResultsEditor rows={rows} onChange={next=>{setRows(next);if(errorField==='results'){setError('');setErrorField(null);}}} disabled={busy} />{errorField==='results'&&<small className="field-error" role="alert">{error}</small>}</>}
+    <label htmlFor="mh-body">{isTest ? 'Comment (optional when results are entered)' : 'Note'}</label><textarea id="mh-body" value={body} maxLength={5000} rows={isTest ? 3 : 7} required={!isTest} disabled={busy} aria-invalid={errorField==='body'} aria-describedby={`mh-counter${errorField==='body' ? ' mh-body-error' : ''}`} onChange={event => {setBody(event.target.value);if(errorField==='body'){setError('');setErrorField(null);}}} />
+    {errorField==='body'&&<small id="mh-body-error" className="field-error" role="alert">{error}</small>}
     <small id="mh-counter">{body.length}/5000 characters</small>
     <div className="mh-actions"><button className="button" disabled={busy}>{busy ? 'Saving…' : entry ? 'Save changes' : 'Save note'}</button><button className="button button-outline" type="button" disabled={busy} onClick={onCancel}>{savedCount ? 'Close' : 'Cancel'}</button></div>
   </form>;
@@ -230,17 +239,19 @@ export default function MedicalHistory({ patientId, appointmentId, scope, emptyT
   ];
   const highlighted = highlightId ?? newId;
   const [downloading, setDownloading] = useState(false);
+  const [downloadFeedback, setDownloadFeedback] = useState<{variant:'success'|'error';message:string}|null>(null);
   /** All of the patient's test notes (not just the loaded page), newest first, as one PDF. */
   async function downloadResults() {
+    setDownloadFeedback(null);
     setDownloading(true);
     try {
       const { entries: all } = await api<{ entries: MedicalEntry[] }>(`/medical-history/export${patientId ? `?patientId=${encodeURIComponent(patientId)}` : ''}`);
       const tests = all.filter(entry => entry.category === 'test').reverse();
-      if (!tests.length) { toast.error('No test results yet'); return; }
+      if (!tests.length) { setDownloadFeedback({variant:'error',message:'No test results are available to download.'}); return; }
       const { downloadLabResultsPdf } = await import('../lib/labResultsPdf');
       await downloadLabResultsPdf(tests, downloadFor || 'Patient');
-      toast.success('Test results downloaded');
-    } catch { toast.error('Could not create the PDF', 'Please try again.'); }
+      setDownloadFeedback({variant:'success',message:`${tests.length} test ${tests.length===1?'result':'results'} downloaded as a PDF.`});
+    } catch (caught) { setDownloadFeedback({variant:'error',message:caught instanceof Error?`Could not create the PDF: ${caught.message}`:'Could not create the PDF. Please try again.'}); }
     finally { setDownloading(false); }
   }
   return <section className={`mh-history${compact ? ' is-compact' : ''}`} aria-label="Medical history" aria-busy={loading}>
@@ -264,6 +275,7 @@ export default function MedicalHistory({ patientId, appointmentId, scope, emptyT
           {onAddNote && <button className="button small" type="button" onClick={onAddNote}>Add note</button>}
         </div>
       </header>
+      {downloadFeedback&&<ActionFeedback variant={downloadFeedback.variant}>{downloadFeedback.message}</ActionFeedback>}
       {compact && <div className="mh-chips" role="group" aria-label="Filter medical entries">
         {filters.map(item => <button type="button" className={`mh-chip is-${item.key}`} aria-pressed={filter === item.key} aria-label={`${item.label} (${item.count})`} key={item.key} onClick={() => setFilter(item.key)}><Icon name={item.icon} size={14} /> {item.key === 'all' ? 'All' : item.label} <strong>{item.count}</strong></button>)}
         {treatments !== undefined && <button type="button" className="mh-chip is-treatments" aria-pressed={filter === 'treatments'} aria-label={`Treatments (${treatmentCount})`} onClick={() => setFilter('treatments')}><Icon name="spark" size={14} /> Treatments <strong>{treatmentCount}</strong></button>}
@@ -274,7 +286,7 @@ export default function MedicalHistory({ patientId, appointmentId, scope, emptyT
         <label className="mh-select"><span className="sr-only">Period</span><select value={period} onChange={event => setPeriod(event.target.value as typeof period)}><option value="all">All time</option><option value="30">Last 30 days</option><option value="182">Last 6 months</option><option value="365">Last year</option></select></label>
         {narrowed && <button type="button" className="mh-clear" onClick={() => { setSearch(''); setQuery(''); setSpecialty(''); setPeriod('all'); }}>Clear filters</button>}
       </div>}
-      {adding && appointmentId && <MedicalNoteForm appointmentId={appointmentId} savedCount={savedCount} onCancel={() => { setAdding(false); setSavedCount(0); }} onSave={entry => { setFilter('all'); setNewId(entry.id); setSavedCount(count => count + 1); setSuccess(true); setRetry(value => value + 1); toast.success('Medical note saved', 'It is highlighted in the timeline.'); }} />}
+      {adding && appointmentId && <MedicalNoteForm appointmentId={appointmentId} savedCount={savedCount} onCancel={() => { setAdding(false); setSavedCount(0); }} onSave={entry => { setFilter('all'); setNewId(entry.id); setSavedCount(count => count + 1); setSuccess(true); setRetry(value => value + 1); }} />}
       {success && !adding && <p className="mh-alert is-success" role="status"><Icon name="check" size={16} /> Medical note saved.</p>}
       {error && <div className="mh-alert is-error" role="alert"><span>{error}</span> <button className="button button-outline small" type="button" onClick={() => { if (entries.length) void loadMore(); else setRetry(value => value + 1); }}>Retry</button></div>}
       {loading && entries.length === 0 && <div role="status" className="mh-loading"><span className="sr-only">Loading medical history…</span><div className="skeleton mh-skeleton" /><div className="skeleton mh-skeleton" /></div>}

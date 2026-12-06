@@ -50,6 +50,6 @@ describe("patient profile", () => {
   it("shows professional details and a dedicated address-management link",async()=>{
     session.role="DOCTOR";vi.spyOn(authApi,"doctorProfile").mockResolvedValue({doctor:{id:"d1",office:"101",city:"Almaty",clinicName:"Central Clinic",streetAddress:"10 Abay",officeNumber:"101",consultationFee:12000,category:{name:"Cardiology"}}});
     render(<MemoryRouter><ProfilePage/></MemoryRouter>);
-    expect(await screen.findByDisplayValue("Cardiology")).toBeTruthy();expect(screen.getByRole("link",{name:"Manage practice address"})).toHaveAttribute("href","/doctor/practice");expect(screen.queryByLabelText("City")).toBeNull();
+    expect(await screen.findByDisplayValue("Cardiology")).toBeTruthy();expect(screen.getByRole("link",{name:"Manage practice address"})).toHaveAttribute("href","/profile?tab=practice");expect(screen.getByRole("link",{name:"View verification"})).toHaveAttribute("href","/profile?tab=verification");expect(screen.queryByLabelText("City")).toBeNull();
   });
 });

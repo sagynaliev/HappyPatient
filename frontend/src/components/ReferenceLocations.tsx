@@ -72,6 +72,7 @@ export function LocationColumns({ locations, onSaved }: { locations: RefLocation
   const [selected, setSelected] = useState<Partial<Record<LocationLevel, string>>>({});
   const [search, setSearch] = useState<Partial<Record<LocationLevel, string>>>({});
   const [menu, setMenu] = useState<string | null>(null);
+  const [menuPosition,setMenuPosition]=useState<{left:number;top:number}|null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -82,9 +83,12 @@ export function LocationColumns({ locations, onSaved }: { locations: RefLocation
     if (!menu) return;
     const close = (event: MouseEvent) => { if (!(event.target as HTMLElement).closest(".ad-col-menu")) setMenu(null); };
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setMenu(null); };
+    const onScroll=()=>{setMenu(null);setMenuPosition(null);};
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", onKey); };
+    window.addEventListener("scroll",onScroll,true);
+    window.addEventListener("resize",onScroll);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", onKey); window.removeEventListener("scroll",onScroll,true);window.removeEventListener("resize",onScroll); };
   }, [menu]);
 
   const byId = useMemo(() => new Map(locations.map((item) => [item.id, item])), [locations]);
@@ -186,9 +190,17 @@ export function LocationColumns({ locations, onSaved }: { locations: RefLocation
                           {level !== "office" && <Icon name="arrow-right" size={14} className="ad-col-chevron" />}
                         </button>
                         <div className="ad-col-menu">
-                          <button type="button" className="ad-icon-button" aria-label={`Actions for ${item.name}`} aria-haspopup="menu" aria-expanded={menu === item.id} onClick={() => setMenu(menu === item.id ? null : item.id)}>⋯</button>
+                          <button type="button" className="ad-icon-button" aria-label={`Actions for ${item.name}`} aria-haspopup="menu" aria-expanded={menu === item.id} onClick={(event) => {
+                            if(menu===item.id){setMenu(null);setMenuPosition(null);return;}
+                            const rect=event.currentTarget.getBoundingClientRect();
+                            const menuHeight=84;
+                            const left=Math.max(8,Math.min(window.innerWidth-164,rect.right-156));
+                            const top=rect.bottom+menuHeight+8>window.innerHeight?Math.max(8,rect.top-menuHeight-4):rect.bottom+4;
+                            setMenuPosition({left,top});
+                            setMenu(item.id);
+                          }}>⋯</button>
                           {menu === item.id && (
-                            <ul className="ad-menu" role="menu">
+                            <ul className="ad-menu" role="menu" style={menuPosition ? {position:'fixed',left:menuPosition.left,right:'auto',width:156,top:menuPosition.top} : undefined}>
                               <li role="none"><button type="button" role="menuitem" onClick={() => open({ mode: "rename", item })}>Rename</button></li>
                               <li role="none">{item.active
                                 ? <button type="button" role="menuitem" className="is-danger" onClick={() => open({ mode: "deactivate", item })}>Deactivate</button>
