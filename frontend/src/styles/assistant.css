@@ -202,6 +202,15 @@
 .hp-shell:has(.patient-appointments-page) .hp-assistant:has(.hp-assistant-panel) .hp-assistant-launcher {
   display: none;
 }
+.hp-shell:has(.bk-page) > .hp-assistant {
+  position: static;
+  grid-column: 1 / -1;
+  justify-self: end;
+  margin: 0 32px 16px;
+}
+.hp-shell:has(.bk-page) .hp-assistant:has(.hp-assistant-panel) .hp-assistant-launcher {
+  display: none;
+}
 
 .hp-assistant-input {
   display: flex;

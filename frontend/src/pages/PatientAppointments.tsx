@@ -161,18 +161,11 @@ function AppointmentCard({
         {actionFeedback && <ActionFeedback variant={actionFeedback.variant}>{actionFeedback.message}</ActionFeedback>}
         <section id={`pa-details-${appointment.id}`} className="pa-inline-details" hidden={!expanded} aria-label={`Details for ${appointment.doctor.name}`}>
           <dl className="pa-detail-list">
-            <div><dt>Doctor</dt><dd>{appointment.doctor.name}</dd></div>
-            <div><dt>Specialty</dt><dd>{appointment.doctor.specialty}</dd></div>
             <div><dt>Visit purpose</dt><dd>{appointment.visitPurpose || "Not provided"}</dd></div>
             {appointment.consultationType && <div><dt>Consultation</dt><dd>{consultationLabel(appointment.consultationType)}</dd></div>}
-            <div><dt>Date</dt><dd>{formatDate(appointment.startAt)}</dd></div>
-            <div><dt>Time · Asia/Almaty (UTC+5)</dt><dd>{formatTime(appointment.startAt)}–{formatTime(appointment.endAt)}</dd></div>
-            <div><dt>Office</dt><dd>{appointment.consultationType?.startsWith("online") ? "Online · video call" : appointment.doctor.office || "Not listed"}</dd></div>
             <div><dt>Booking ID</dt><dd>{appointment.reference || appointment.id}</dd></div>
-            <div><dt>Status</dt><dd>{appointment.status === "OCCUPIED" ? "Checked in" : pendingCancel ? "Cancelling…" : "Booked"}</dd></div>
           </dl>
           <VisitCost slotId={appointment.id} visible={expanded} />
-          {appointment.status === "BOOKED" && isFuture && <p className="patient-appointment-hint">Check-in opens 30 minutes before your visit.</p>}
           <div className="pa-detail-actions">
             {appointment.status === "OCCUPIED" && <button className="button" type="button" onClick={() => onViewReceipt(appointment)}>View receipt</button>}
           </div>
