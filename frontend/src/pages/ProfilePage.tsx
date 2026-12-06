@@ -16,7 +16,7 @@ function memberDate(value: string) {
 }
 function practiceAddress(doctor: DoctorProfile) {
   const address = [doctor.city, doctor.clinicName, doctor.streetAddress, doctor.officeNumber ?? doctor.office].filter(Boolean).join(", ");
-  return address || "Practice address not set";
+  return address || (doctor.locationId ? "Saved location details unavailable" : "Practice address not set");
 }
 
 export default function ProfilePage() {
