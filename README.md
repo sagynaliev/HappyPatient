@@ -2,6 +2,23 @@
 
 HappyPatient is a doctor–patient platform for the SOE 202 course. The agreed backlog contains 30 core user stories in six sprints, with AI Assistant kept as an optional extra. The product interface is English.
 
+## Quick Links for Defense & Review
+
+| Resource | Link |
+|---|---|
+| **Defense Guide** | [DEFENSE_GUIDE.md](DEFENSE_GUIDE.md) — Find any feature's code, tests, and demo steps in seconds |
+| **Repository Audit** | [docs/REPOSITORY_AUDIT.md](docs/REPOSITORY_AUDIT.md) — Complete structure, findings, discrepancies |
+| **Final Exam Index** | [docs/final-exam/DOCUMENTATION_INDEX.md](docs/final-exam/DOCUMENTATION_INDEX.md) — All deliverables with paths |
+| **Final Report (MD)** | [docs/final-exam/final-report.md](docs/final-exam/final-report.md) |
+| **Final Report (PDF)** | [docs/final-exam/export/HappyPatient-final-exam-draft.pdf](docs/final-exam/export/HappyPatient-final-exam-draft.pdf) |
+| **Final Report (DOCX)** | [docs/final-exam/export/HappyPatient-final-exam-draft.docx](docs/final-exam/export/HappyPatient-final-exam-draft.docx) |
+| **Architecture Docs** | [docs/final-exam/architecture/](docs/final-exam/architecture/) — System, data model, booking flow |
+| **Canonical Backlog (US01–US30)** | [docs/final-exam/requirements/01-requirements.md](docs/final-exam/requirements/01-requirements.md) |
+| **Figma Design & Screen Map** | [docs/final-exam/ui-evidence/05-figma-task-map.csv](docs/final-exam/ui-evidence/05-figma-task-map.csv) |
+| **Test Baseline** | [docs/final-exam/testing/07-current-validation.md](docs/final-exam/testing/07-current-validation.md) |
+
+---
+
 ## Workspaces
 
 | Role | Main workflows |
@@ -65,4 +82,4 @@ Run database acceptance against an explicitly disposable migrated database:
 DATABASE_URL="$QA_DATABASE_URL" SPRINT4_DATABASE_URL="$QA_DATABASE_URL" RESEND_API_KEY= GROQ_API_KEY= npm test
 ```
 
-Without `SPRINT4_DATABASE_URL`, real-database acceptance tests deliberately skip. Never point it at the application database. The current completion run passed **268 backend and 108 frontend tests**, including 20 real PostgreSQL acceptance tests, with no skips. Desktop and 390 px mobile onboarding/Manager flows were also exercised in a headless browser. Email providers were mocked; no real patient emails were sent.
+Without `SPRINT4_DATABASE_URL`, real-database acceptance tests deliberately skip. Never point it at the application database. The current validation run (2026-12-07, commit `1027739`) passed **268 backend and 151 frontend tests**, including 20 real PostgreSQL acceptance tests, with no skips. Desktop and 390 px mobile onboarding/Manager flows were also exercised in a headless browser. Email providers were mocked; no real patient emails were sent.
