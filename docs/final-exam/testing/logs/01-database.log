@@ -1,0 +1,23 @@
+Database evidence class: disposable local PostgreSQL acceptance
+Docker daemon: unavailable
+Existing PostgreSQL server tools: 18.6
+
+An initial PATH-resolved initdb attempt selected the libpq copy and failed because it could not find a colocated postgres server binary. No cluster was created by that attempt. Retried successfully with the matching PostgreSQL 18.6 server-package binaries:
+  /opt/homebrew/opt/postgresql@18/bin/initdb --auth=trust --username=hp_validation -D /tmp/happypatient-pg-20261207-1735/data
+  /opt/homebrew/opt/postgresql@18/bin/pg_ctl -D /tmp/happypatient-pg-20261207-1735/data -l /tmp/happypatient-pg-20261207-1735/server.log -o "-h 127.0.0.1 -p 55439 -k /tmp/happypatient-pg-20261207-1735/socket" -w start
+  createdb -h 127.0.0.1 -p 55439 -U hp_validation hp_validation_20261207
+
+Database identity: hp_validation_20261207, PostgreSQL 18.6, loopback only.
+Migration command:
+  DATABASE_URL='postgresql://hp_validation@127.0.0.1:55439/hp_validation_20261207?schema=public' env -u SPRINT4_DATABASE_URL ./node_modules/.bin/prisma migrate deploy --schema backend/prisma/schema.prisma
+Migration result: exit 0; all 25 migrations applied.
+Status command:
+  DATABASE_URL='postgresql://hp_validation@127.0.0.1:55439/hp_validation_20261207?schema=public' ./node_modules/.bin/prisma migrate status --schema backend/prisma/schema.prisma
+Status result: exit 0; database schema up to date.
+
+Backend tests explicitly set DATABASE_URL and SPRINT4_DATABASE_URL to this same disposable URI; prior values were unset. No seed or migration ran against any application, hosted, or production database.
+
+Cleanup:
+  /opt/homebrew/opt/postgresql@18/bin/pg_ctl -D /tmp/happypatient-pg-20261207-1735/data -m fast -w stop
+  rm -rf /tmp/happypatient-pg-20261207-1735
+Result: server stopped and the created temporary cluster directory was removed.
