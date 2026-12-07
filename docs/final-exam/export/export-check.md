@@ -1,7 +1,7 @@
 # HappyPatient Final Exam — Export Check
 
-**Refreshed:** 2026-12-07 (Asia/Almaty)  
-**Source:** `docs/final-exam/final-report.md`  
+**Refreshed:** 2026-12-08 (Asia/Almaty)  
+**Source:** `docs/final-exam/final-report.md` (commit f908298)  
 **Status:** Refreshed review draft; final human usability evidence remains pending.
 
 ## Export workflow
