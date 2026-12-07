@@ -1,7 +1,7 @@
 # HappyPatient — Repository Audit
 
 **Inspected commit:** `5bcf8bd` (HEAD, branch `chore/final-exam-cleanup`)  
-**Baseline commit:** `1027739402ceb9d98d85d2c0a23445e6a52f7899` (d3cd26e)  
+**Baseline commit:** `1027739` (fix(profile): unify sections and preserve address editing integrity)  
 **Date:** 2026-12-08 (Asia/Almaty)  
 **Working tree:** Clean (only untracked `.claude/`, `submissions/`)
 
@@ -42,7 +42,7 @@
 
 ### Current Implementation (Verified at HEAD `5bcf8bd`)
 
-**Backend (24 source files + 16 test files):**
+**Backend (24 source files + 18 test files):**
 - `routes.ts` (1224 lines): All API endpoints — auth, doctor search, booking, check-in, walk-in, medical history, pricing, treatments, manager operations, internal jobs
 - `auth.ts`: Scrypt hashing, bcrypt upgrade, JWT, token utils
 - `middleware.ts`: `requireAuth`, `requireRole`, `requireApprovedDoctor`
@@ -57,7 +57,7 @@
 - `server.ts`: Three in-process workers (60s intervals)
 - `config.ts`, `validation.ts`, `clock.ts`, `rateLimit.ts`, `prisma.ts`
 
-**Frontend (30 pages + 35 components + context + lib):**
+**Frontend (25 pages + 34 components + context + lib):**
 - Routing: `main.tsx` with lazy-loaded role routes, `RouteGuards.tsx`
 - Auth: `AuthPages.tsx`, `AuthContext.tsx`
 - Patient: `Search.tsx`, `Schedule.tsx` + `PatientBookingFlow.tsx`, `PatientAppointments.tsx`, `MedicalHistoryPage.tsx`
@@ -104,11 +104,9 @@
 
 | Document Claim | Implementation Reality | Source |
 |---|---|---|
-| README: "268 backend and 108 frontend tests" | Actual: 268 backend / 151 frontend (2026-12-07) | `testing/07-current-validation.md` |
-| README: "20 real PostgreSQL acceptance tests" | Verified: 15 completion + 5 sprint4 integration | `testing/07-current-validation.md` |
 | Old reports: "Parking in scope" | Designated Sheet excludes Parking from US22/US24 | `requirements/01-requirements.md` |
 | Legacy 34-ID backlog | Superseded by designated Sheet US01–US30 | `requirements/01-requirements.md` |
-| `ADMIN` role in UI | Stored as `ADMIN`, displayed as Manager | Schema: `MANAGER @map("ADMIN")` |
+| `ADMIN` role in UI | Stored as `ADMIN`, displayed as Manager — this is an established implementation mapping (`MANAGER @map("ADMIN")` in Prisma schema), not an unresolved defect | Schema: `MANAGER @map("ADMIN")` |
 | EX01: Registered user | Implementation: Patient-only endpoint | `ui-evidence/05-figma-task-map.csv` row 31 |
 
 ---
@@ -143,10 +141,8 @@
 | External scheduler not demonstrated | Medium | `submission-readiness.md` R5 |
 | Profile address save-and-reload not fully tested | Low | `submission-readiness.md` R6 |
 | Legacy Parking code cleanup decision pending | Low | `submission-readiness.md` R4 |
-| ADMIN/Manager terminology decision pending | Low | `submission-readiness.md` R3 |
 | EX01 scope discrepancy (Registered user vs Patient-only) | Low | `ui-evidence/05-figma-task-map.csv` |
 | GitHub Mermaid rendering not tested | Low | `architecture/rendered/validation.md` |
-| README frontend test count outdated (108 → 151) | Cosmetic | `README.md` line 68 |
 
 ---
 
