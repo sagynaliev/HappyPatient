@@ -91,8 +91,8 @@
 - All Mermaid diagrams rendered with `@mermaid-js/mermaid-cli` v11.4.0 (Node.js 24.21.0)
 - Booking flow sequence diagram had a parser bug: semicolons in `Note` text followed by arrows from noted participants caused failures. Fixed by replacing semicolons with commas.
 - **GitHub's built-in Mermaid renderer was not tested**; local rendering pipeline validated only
-- PDF/DOCX generated via one-off local Python exporter (not in repository); last refreshed 2026-12-07
-- Since the final-report.md sequence diagram was corrected in this branch, PDF/DOCX would need regeneration for exact match (exporter not available in repo)
+- PDF/DOCX generated via one-off local Python exporter (not in repository); **regenerated in commit f908298 (2026-12-08) from the corrected final-report.md**
+- Exports match the current canonical sequence diagram and rendered assets
 
 ---
 
