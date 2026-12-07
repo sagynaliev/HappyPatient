@@ -29,7 +29,7 @@ sequenceDiagram
                 API->>DB: Read slot response fields
                 API->>N: Start booking notification recording without awaiting completion
                 API-->>UI: 201 slot and reference
-                Note over N, E: Delivery may interleave with response; persisted state supports retry.
+                Note over N, E: Delivery may interleave with response, persisted state supports retry.
                 N->>DB: Record notifications and delivery payload
                 N->>E: Attempt configured email delivery
             end
@@ -37,10 +37,10 @@ sequenceDiagram
     end
     Patient->>UI: Check in near the visit time
     UI->>API: POST /api/appointments/:slotId/check-in
-    Note over UI,API: Patient, Front Desk or Manager; patients limited to their own booking.
+    Note over UI,API: Patient, Front Desk or Manager, patients limited to their own booking.
     API->>DB: Read booking and patient
     API->>API: Validate BOOKED status and time window
-    Note over API: Opens 30 minutes before start; closes at start plus 10 minutes.
+    Note over API: Opens 30 minutes before start, closes at start plus 10 minutes.
     alt Missing, forbidden, already occupied or outside window
         API-->>UI: 404, 403, 409 or 400 as applicable
     else Eligible check-in

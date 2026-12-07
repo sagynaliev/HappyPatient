@@ -89,34 +89,6 @@ The following grouped requirements derive from US01–US30; they are implementat
 - Confirm Parking exclusion and legacy parking-code cleanup.
 - Confirm numeric NFR/release acceptance targets and human-usability evidence.
 
-### 1.3 Functional requirement groups
-
-| Requirement | Stories |
-|---|---|
-| Identity/account access | US01–US05 |
-| Doctor discovery/practice | US06–US07 |
-| Schedule/visit lifecycle | US08–US14 |
-| Medical-record access/chronology | US16–US20 |
-| Receipt/pricing/reminders | US15, US21–US25 |
-| Manager operations/reporting | US26–US30 |
-
-Implementation references remain traceable in the project evidence and source tree. These groups do not add acceptance criteria to the designated Sheet.
-
-### 1.4 Non-functional and transition requirements
-
-- US04 and US18–US19 require role/privacy boundaries; US16/US20 preserve record integrity; US12/US14 share timing rules.
-- US25 requires deduplication/retry and distinct delivery states; US30 uses Asia/Almaty date boundaries.
-- No numeric SLO, audit-retention, accessibility or browser-compatibility target is stated in the designated Sheet. Numeric targets are proposed only.
-- Release transition must apply reviewed migrations with backup/rollback, preserve historical places/prices/clinical chronology, configure scheduled jobs/providers, and verify the exact release commit.
-
-### 1.5 Open decisions
-
-1. Confirm whether the designated Sheet is the sole final backlog and whether the legacy 34-ID files are superseded.
-2. Confirm whether EX01 should expand beyond current Patient-only implementation.
-3. Confirm legacy `ADMIN` storage versus Manager naming.
-4. Confirm Parking exclusion and legacy code cleanup.
-5. Confirm numeric NFR and release usability/acceptance targets.
-
 ---
 
 ## 2. Main Features
@@ -261,32 +233,66 @@ sequenceDiagram
     participant UI as React SPA
     participant API as Express API
     participant DB as PostgreSQL via Prisma
-    participant N as Persisted notification delivery
+    participant N as Notification
     participant E as Resend
+    Patient->>UI: Search for a doctor
+    UI->>API: GET /api/doctors?category=Cardiology&timeZone=Asia%2FAlmaty
+    API->>DB: Approved doctors, active category, eligible location
+    API->>DB: Next free slots and current consultation prices
+    API-->>UI: 200 doctors collection
     Patient->>UI: Choose a free slot and confirm
     UI->>API: POST /api/doctors/:doctorId/schedule/:slotId/book
-    API->>DB: Load approved doctor + active category
-    API->>DB: Prior visits + active pricing rules
-    API->>API: Derive consultation type; capture price/place snapshot
-    API->>DB: updateMany where slot is FREE and startAt is future
-    alt count === 0 (slot taken concurrently)
-        API-->>UI: 409
-    else count === 1
-        API-)N: Record booking notification (async)
-        API-->>UI: 201 slot + reference
+    Note over UI,API: Body contains visitPurpose and channel. Patient JWT required.
+    API->>DB: Load approved doctor with active category
+    alt Doctor unavailable
+        API-->>UI: 404
+    else Doctor eligible
+        API->>DB: Prior occupied visits and active effective pricing rules
+        API->>API: Derive first/follow-up type and capture price/place snapshot
+        alt No consultation price
+            API-->>UI: 409 price unavailable
+        else Price available
+            API->>DB: updateMany where slot is FREE and startAt is future
+            alt Updated count is zero
+                API-->>UI: 409 slot unavailable
+            else Updated count is one
+                API->>DB: Read slot response fields
+                API->>N: Start booking notification recording without awaiting completion
+                API-->>UI: 201 slot and reference
+                Note over N, E: Delivery may interleave with response, persisted state supports retry.
+                N->>DB: Record notifications and delivery payload
+                N->>E: Attempt configured email delivery
+            end
+        end
     end
     Patient->>UI: Check in near the visit time
     UI->>API: POST /api/appointments/:slotId/check-in
-    API->>API: Validate BOOKED status + 30 min before / 10 min after window
-    rect rgb(235,245,255)
-        Note over API,DB: One Prisma transaction
-        API->>DB: updateMany where BOOKED + patientId match
-        API->>DB: Upsert Receipt by unique slotId
+    Note over UI,API: Patient, Front Desk or Manager, patients limited to their own booking.
+    API->>DB: Read booking and patient
+    API->>API: Validate BOOKED status and time window
+    Note over API: Opens 30 minutes before start, closes at start plus 10 minutes.
+    alt Missing, forbidden, already occupied or outside window
+        API-->>UI: 404, 403, 409 or 400 as applicable
+    else Eligible check-in
+        rect rgb(235, 245, 255)
+            Note over API,DB: One Prisma transaction
+            API->>DB: updateMany where id, status BOOKED and patientId match
+            alt Updated count is zero
+                DB-->>API: No receipt created by this request
+            else Updated count is one
+                API->>DB: Upsert Receipt by unique slotId
+                DB-->>API: Receipt
+            end
+        end
+        alt Concurrent request changed booking
+            API-->>UI: 409
+        else Transaction returned receipt
+            API->>N: Start check-in notification recording
+            API-->>UI: 200 checkedIn, reference, receipt
+            N->>DB: Persist notification delivery state
+            N->>E: Attempt configured receipt email with PDF
+        end
     end
-    API-)N: Record check-in notification (async)
-    API-->>UI: 200 checkedIn + receipt
-    N->>DB: Persist delivery state
-    N->>E: Attempt email delivery
 ```
 
 *The conditional FREE→BOOKED update protects against concurrent booking. Pricing resolution precedes the update and is not part of the same database transaction. Check-in update and receipt upsert share a transaction. Notification recording is asynchronous. Sources: `backend/src/routes.ts` L530, L620; `backend/src/bookingSnapshot.ts`.*
@@ -582,7 +588,7 @@ erDiagram
     ScheduleSlot ||..o{ VisitTreatment : "VisitTreatment.slotId"
 ```
 
-*Dashed lines are non-identifying relations. `||` = exactly one; `|o` = zero or one; `o{` = zero or many. Nullable scalars are labeled. `PricingRule.doctorId`, `ScheduleSlot.consultationRuleId`, `VisitTreatment.ruleId`, `VisitTreatment.addedById`, `HistoryAccessAudit.targetPatientId`, and all `ExpiredAppointment` ID fields are scalars without declared Prisma relations. Mermaid rendering was not programmatically verified.*
+*Dashed lines are non-identifying relations. `||` = exactly one; `|o` = zero or one; `o{` = zero or many. Nullable scalars are labeled. `PricingRule.doctorId`, `ScheduleSlot.consultationRuleId`, `VisitTreatment.ruleId`, `VisitTreatment.addedById`, `HistoryAccessAudit.targetPatientId`, and all `ExpiredAppointment` ID fields are scalars without declared Prisma relations. The architecture and data-model diagrams were rendered locally with Mermaid CLI 11.4.0; GitHub's built-in Mermaid renderer was not tested.*
 
 ### 4.3 Enum inventory
 
@@ -616,62 +622,64 @@ Completed visits are represented by `OCCUPIED` slots past their `endAt` time. Th
 
 ### 5.1 Design approach
 
-The interface is English-only, implemented in plain CSS with a consistent set of design tokens (colours, spacing, typography) defined in `frontend/src/styles/global.css` and `frontend/src/styles/redesign.css`. No external CSS framework or component library is used. Each feature area has a scoped stylesheet (`frontend/src/styles/`). Responsive layouts use CSS flexbox and grid; breakpoints target 390 px mobile and 1366 px desktop as the two primary inspection viewports.
+The implemented interface is English-only and uses CSS design tokens for colour, spacing and typography in `frontend/src/styles/global.css` and `frontend/src/styles/redesign.css`, with scoped feature styles and shared React components rather than an external component library. Layouts use CSS Grid/Flexbox and responsive breakpoints; current browser evidence covers mobile (390 px) and desktop (1366 px) states.
 
-Role-specific screens are lazy-loaded on first access. The sticky `.hp-topbar` (74 px) and optional fixed assistant launcher co-exist with page content; the booking confirmation page switches the assistant to `position: static` to avoid overlap.
+The project owner has reviewed the [Happy Patient D Figma design](https://www.figma.com/design/gz2dT0Qs0gS15JEM2NnuA5/Happy-Patient-D?node-id=6-18) and confirms that it is complete and correct, including the recreated interface and components. The project team confirms that the design was created after the working application. The design is therefore a completed post-implementation artifact. The canonical screen/task map links US01–US30 and EX01 to user roles, tasks, implementation routes/components and available browser evidence; it uses screen and shared-flow groupings without inventing frame names, counts or prototype interactions.
 
-**No prototype or Figma link was found in the inspected repository or project materials.**
+The codebase's shared components and page-level layouts complement the design. Browser records show examples of reusable responsive patterns: Patient search filters/results, a shared booking flow/confirmation, Doctor Profile tabs/address editor, Manager appointment filters/table, and Front Desk specialty search. The sticky `.hp-topbar` is 74 px in the inspected build; the booking confirmation makes the assistant static to avoid covering confirmation actions. See the [Figma design note](ui-evidence/05-figma-design.md) and [canonical screen/task map](ui-evidence/05-figma-task-map.csv).
+
+Figma appearance, implemented UI and observed browser behavior are different evidence classes. Browser captures below came from a local Vite application with intercepted synthetic API responses. They are evidence of the rendered implementation in those test states, not proof of Figma contents, backend persistence or human usability.
 
 ### 5.2 Screen inventory and task map
 
-The table below lists the screens inspected during the UI evidence collection. Numeric TSV IDs in parentheses come from `submissions/user-stories.tsv` and are **not mapped to `US01`–`US30`**.
+The task map covers canonical `US01`–`US30` from the project-owner-designated backlog and includes the supported role, task, implementation route/component, the supplied Figma design reference and available browser evidence. Automatic lifecycle, reminder, authorization and data-integrity behavior is linked to its user-facing flow rather than assigned a fabricated standalone screen.
 
-| Screen | Route | Role | Related TSV IDs | Source |
+| Screen / shared flow | Route | Role | Canonical story IDs | Source |
 |---|---|---|---|---|
-| Doctor search | `/search` | PATIENT | #5, #6, #7, #8 | `frontend/src/pages/Search.tsx` |
-| Booking flow | `/book/:doctorId` | PATIENT | #8, #14, #25 | `frontend/src/pages/Schedule.tsx`; `frontend/src/components/PatientBookingFlow.tsx` |
-| Patient appointments | `/appointments` | PATIENT | — | `frontend/src/pages/PatientAppointments.tsx` |
-| Medical history | `/medical-history` | PATIENT | — | `frontend/src/pages/MedicalHistoryPage.tsx` |
-| Doctor profile — Personal | `/profile` | DOCTOR | #2 | `frontend/src/pages/ProfilePage.tsx` |
-| Doctor profile — Practice address | `/profile?tab=practice` | DOCTOR | #34 | `frontend/src/pages/DoctorPracticePage.tsx` |
-| Doctor profile — Verification | `/profile?tab=verification` | DOCTOR | #2 | `frontend/src/pages/DoctorApplicationPage.tsx` |
-| Doctor schedule | `/doctor/schedule` | DOCTOR | — | `frontend/src/pages/DoctorSchedulePage.tsx` |
-| Doctor visit | `/doctor/visits/:slotId` | DOCTOR | — | `frontend/src/pages/DoctorVisitPage.tsx` |
-| Manager appointments | `/manager/appointments` | MANAGER | #10, #16, #32 | `frontend/src/pages/AdminAppointmentsPage.tsx` |
-| Manager pricing | `/manager/pricing` | MANAGER | — | `frontend/src/pages/AdminOperationsPage.tsx` |
-| Manager statistics | `/manager/statistics` | MANAGER | — | `frontend/src/pages/AdminOperationsPage.tsx` |
-| Manager reference data | `/manager/reference-data` | MANAGER | — | `frontend/src/pages/AdminOperationsPage.tsx` |
-| Manager doctors | `/manager/doctors` | MANAGER | — | `frontend/src/pages/AdminDoctorsPage.tsx` |
-| Front Desk daily view | `/front-desk` | FRONT_DESK | #5, #10, #16 | `frontend/src/pages/FrontDeskPage.tsx` |
-| Front Desk walk-in | `/front-desk/walk-in` | FRONT_DESK | — | `frontend/src/pages/FrontDeskPage.tsx` |
+| Account access and profile | `/login`, `/register`, `/profile` | Registered user / Patient / Doctor / Manager / Front Desk | US01–US03 | `AuthPages.tsx`; `ProfilePage.tsx`; `RouteGuards.tsx` |
+| Doctor search | `/search` | Patient; Front Desk discovery | US06 | `Search.tsx`; `DoctorSearchForm.tsx` |
+| Booking and confirmation | `/book/:doctorId` | Patient | US09, US10 | `Schedule.tsx`; `PatientBookingFlow.tsx` |
+| Appointment management | `/appointments` | Patient; Doctor cancellation | US11 | `PatientAppointments.tsx`; `Schedule.tsx` |
+| Doctor practice address | `/profile?tab=practice` | Doctor | US07 | `ProfilePage.tsx`; `DoctorPracticePage.tsx` |
+| Doctor verification and Manager review | `/profile?tab=verification`, `/manager/doctors` | Doctor; Manager | US04, US05 | `DoctorApplicationPage.tsx`; `AdminDoctorsPage.tsx` |
+| Schedule and availability | `/doctor/schedule`, schedule views | Doctor; Patient; clinic staff | US08, US09 | `DoctorSchedulePage.tsx`; `Schedule.tsx`; `DoctorDashboard.tsx` |
+| Front Desk daily visits and walk-in | `/front-desk` | Front Desk | US06, US09, US12, US13, US15 | `FrontDeskPage.tsx`; `WalkInSlotPicker.tsx` |
+| Visit notes, categories and history | `/doctor/visits/:slotId`, `/medical-history` | Doctor; Patient | US16–US20 | `DoctorVisitPage.tsx`; `MedicalHistory.tsx`; `MedicalHistoryPage.tsx` |
+| Receipt and itemized costs | `/appointments`, receipt view | Patient; Front Desk | US15, US24 | `PatientAppointments.tsx`; `ReceiptView.tsx` |
+| Pricing and visit treatments | `/manager/pricing`, Doctor visit | Manager; Doctor | US21–US23 | `ManagerPricingPage.tsx`; `VisitTreatments.tsx` |
+| Reminders and automatic release | Notification center; background lifecycle | Patient; automatic system behavior | US14, US25 | `NotificationBell.tsx`; `appointmentLifecycle.ts` |
+| Manager operations and reporting | `/manager/appointments`, `/manager/statistics`, `/manager/reference-data`, `/manager/users` | Manager | US26–US30 | `AdminDashboard.tsx`; `AdminAppointmentsPage.tsx`; `AdminOperationsPage.tsx`; `AdminUsersPage.tsx` |
+| AI Assistant (Extra) | Assistant widget | Registered user in Sheet; Patient-only in current API | EX01 | `AssistantWidget.tsx`; `assistant.ts` |
 
-*Full screen-to-task mapping is in `ui-evidence/05-screen-task-map.csv`.*
+*Full story-to-screen map: [05-figma-task-map.csv](ui-evidence/05-figma-task-map.csv), covering US01–US30 and EX01.*
 
 ### 5.3 Representative screenshots
 
 All screenshots were captured with Playwright against a local Vite dev server (`http://127.0.0.1:5179`) using **intercepted synthetic API responses**. No real database was running. These screenshots confirm UI rendering and state transitions; they do not prove backend persistence or hosted production behavior.
 
-**Doctor search — populated results**
+The following are retained **implemented-interface browser screenshots**, not Figma exports. Each caption states the user task and canonical story mapping. The owner-reviewed Figma design is linked above as the completed design source.
+
+**Patient task — find suitable doctors by specialty/location (US06): populated results**
 
 | Viewport | Screenshot |
 |---|---|
 | 1366×768 | ![Doctor search results desktop](ui-evidence/screenshots/search-patient-results-1366x768.png) |
 | 390×844 | ![Doctor search results mobile](ui-evidence/screenshots/search-patient-results-390x844.png) |
 
-**Doctor search — filtered by specialty**
+**Patient task — filter search results by specialty (US06)**
 
 | Viewport | Screenshot |
 |---|---|
 | 1366×768 | ![Doctor search filtered](ui-evidence/screenshots/search-patient-filtered-1366x768.png) |
 
-**Booking confirmation**
+**Patient task — book a slot and review confirmation (US10; shared schedule context US09)**
 
 | Viewport | Screenshot |
 |---|---|
 | 1366×768 | ![Booking confirmation desktop](ui-evidence/screenshots/booking-confirmation-1366x768.png) |
 | 390×844 | ![Booking confirmation mobile](ui-evidence/screenshots/booking-confirmation-390x844.png) |
 
-**Doctor profile — Practice address (view, edit, failed save, saved)**
+**Doctor task — view or change the saved practice address (US07)**
 
 | State | Viewport | Screenshot |
 |---|---|---|
@@ -683,7 +691,7 @@ All screenshots were captured with Playwright against a local Vite dev server (`
 | Failed save | 1366×768 | ![Practice error desktop](ui-evidence/screenshots/doctor-profile-practice-error-1366x768.png) |
 | Saved | 1366×768 | ![Practice saved desktop](ui-evidence/screenshots/doctor-profile-practice-saved-1366x768.png) |
 
-**Doctor profile — Verification**
+**Doctor/Manager tasks — inspect qualification status and review outcome (US04–US05)**
 
 | State | Viewport | Screenshot |
 |---|---|---|
@@ -691,7 +699,7 @@ All screenshots were captured with Playwright against a local Vite dev server (`
 | Approved | 390×844 | ![Verification approved mobile](ui-evidence/screenshots/doctor-profile-verification-390x844.png) |
 | Rejected | 1366×768 | ![Verification rejected desktop](ui-evidence/screenshots/doctor-profile-verification-rejected-1366x768.png) |
 
-**Manager appointments**
+**Manager task — filter and inspect operational appointments (US27)**
 
 | State | Viewport | Screenshot |
 |---|---|---|
@@ -699,7 +707,7 @@ All screenshots were captured with Playwright against a local Vite dev server (`
 | Default | 390×844 | ![Manager appointments mobile](ui-evidence/screenshots/manager-appointments-390x844.png) |
 | Filtered by doctor | 1366×768 | ![Manager appointments doctor filter](ui-evidence/screenshots/manager-appointments-doctor-filter-1366x768.png) |
 
-**Front Desk specialty search**
+**Front Desk tasks — find doctors and filter daily visits by specialty (US06, US09, US13)**
 
 | State | Viewport | Screenshot |
 |---|---|---|
@@ -710,7 +718,7 @@ All screenshots were captured with Playwright against a local Vite dev server (`
 
 ### 5.4 Proposed usability protocol
 
-**Human usability testing has not been conducted, and no prototype was demonstrated. The exam brief requires a human usability study and a publicly accessible prototype as separate items — neither substitutes for the other. The protocol below is a proposal only; it has not been executed and must not be represented as completed evidence.**
+**Human usability testing has not been conducted.** The project owner has reviewed and confirmed the completed Figma design, including its interface and components. Design completion does not substitute for participant-based usability research. The protocol below is a proposal only; it has not been executed and must not be represented as completed evidence.
 
 | Element | Proposal |
 |---|---|
@@ -723,7 +731,7 @@ All screenshots were captured with Playwright against a local Vite dev server (`
 
 ### 5.5 Browser acceptance results
 
-The browser acceptance suite ran 9 scenarios (BA-01 through BA-09) across **15 individual result rows** using intercepted synthetic API responses against the local dev server with Playwright. All results use intercepted API responses; no real database was used.
+The existing browser acceptance record ran 9 scenarios (BA-01 through BA-09) across **15 individual result rows** using intercepted synthetic API responses against the local dev server with Playwright. This report preserves those historical results; they are not rerun by adding the Figma source. All results use intercepted API responses; no real database was used.
 
 | Scenario | Focus | Result |
 |---|---|---|
@@ -968,7 +976,7 @@ The following results were recorded on 2026-12-07 at the current HEAD. Full evid
 - PostgreSQL 16 (the Docker Compose target); the disposable cluster used PostgreSQL 18.6.
 - Hosted or production deployment, scheduler configuration, or provider delivery.
 - Independent per-story acceptance coverage for all 30 stories. The suite title "30-story acceptance" is not proof that every US01–US30 story has its own independent acceptance test.
-- Human usability or prototype evidence.
+- Human usability testing remains pending; the proposed protocol has not been executed.
 - A fresh doctor-profile read after save (see §7.5).
 
 ### 7.3 Historical test counts
@@ -1008,7 +1016,7 @@ The integration suite does **not** reload the doctor's profile through the profi
 
 - Hosted/production persistence and deployment configuration are unverified.
 - Live email delivery was not tested against a real recipient; provider mocks were used throughout.
-- No human usability study or prototype-based testing has been conducted.
+- No human usability study has been conducted.
 - PostgreSQL 16 (the Docker Compose target version) was not used; the disposable cluster ran PostgreSQL 18.6.
 
 ---
@@ -1083,8 +1091,8 @@ The following items remain unresolved. They are reproduced from `evidence/00-ope
 | 9 | Live deployment state (commit, scheduler, provider) not verified. |
 | 10 | Production external scheduler not demonstrated. |
 | 11 | AI Assistant not tested against a live Groq provider; daily limit enforced before the missing-key check (`assistant.ts` L206). |
-| 12 | Profile address reload persistence checked only against synthetic intercepted responses; real PostgreSQL round-trip unverified at current HEAD. |
+| 12 | Practice-address save was read back through doctor search in the disposable PostgreSQL suite; direct doctor-profile save-and-reload is not covered at current HEAD. |
 | 13 | Acceptance evidence was based on `29dfc88`, not current HEAD. **Resolved:** the validated baseline in `testing/07-current-validation.md` covers HEAD `1027739` with 0 skips and all 25 migrations applied to a disposable local PostgreSQL 18.6 database. The disposable cluster used PostgreSQL 18.6, not the Docker Compose target version (16). |
 | 14 | Frontend test count conflict (README: 108; completion report: 114; UI report: 143). **Resolved:** the validated baseline records 151 at HEAD `1027739`, superseding all prior counts. The README count (108) reflects an older baseline and should be updated. |
-| 15 | No human usability study or publicly accessible prototype was demonstrated. |
-| 16 | Mermaid diagram rendering was not programmatically verified (no parser installed at inspection). |
+| 15 | Project owner confirms the completed Figma design is correct and includes the recreated interface/components; created after the working application. Human usability study not conducted. |
+| 16 | Local Mermaid CLI 11.4.0 rendering is recorded in `architecture/rendered/validation.md`; GitHub's built-in Mermaid renderer was not tested. |

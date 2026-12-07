@@ -80,7 +80,7 @@ sequenceDiagram
     participant UI as React SPA
     participant API as Express API
     participant DB as PostgreSQL via Prisma
-    participant N as Persisted notification delivery
+    participant N as Notification
     participant E as Resend
     Patient->>UI: Search for a doctor
     UI->>API: GET /api/doctors?category=Cardiology&timeZone=Asia%2FAlmaty
@@ -104,9 +104,9 @@ sequenceDiagram
                 API-->>UI: 409 slot unavailable
             else Updated count is one
                 API->>DB: Read slot response fields
-                API-)N: Start booking notification recording without awaiting completion
+                API->>N: Start booking notification recording without awaiting completion
                 API-->>UI: 201 slot and reference
-                Note over N,E: Delivery may interleave with response; persisted state supports retry.
+                Note over N, E: Delivery may interleave with response, persisted state supports retry.
                 N->>DB: Record notifications and delivery payload
                 N->>E: Attempt configured email delivery
             end
@@ -114,10 +114,10 @@ sequenceDiagram
     end
     Patient->>UI: Check in near the visit time
     UI->>API: POST /api/appointments/:slotId/check-in
-    Note over UI,API: Patient, Front Desk or Manager; patients limited to their own booking.
+    Note over UI,API: Patient, Front Desk or Manager, patients limited to their own booking.
     API->>DB: Read booking and patient
     API->>API: Validate BOOKED status and time window
-    Note over API: Opens 30 minutes before start; closes at start plus 10 minutes.
+    Note over API: Opens 30 minutes before start, closes at start plus 10 minutes.
     alt Missing, forbidden, already occupied or outside window
         API-->>UI: 404, 403, 409 or 400 as applicable
     else Eligible check-in
@@ -134,7 +134,7 @@ sequenceDiagram
         alt Concurrent request changed booking
             API-->>UI: 409
         else Transaction returned receipt
-            API-)N: Start check-in notification recording
+            API->>N: Start check-in notification recording
             API-->>UI: 200 checkedIn, reference, receipt
             N->>DB: Persist notification delivery state
             N->>E: Attempt configured receipt email with PDF
@@ -176,7 +176,7 @@ The optional assistant requires patient authentication and a configured Groq key
 
 The checked-in Docker Compose stack defines separate postgres, backend and frontend services. PostgreSQL uses the 16-alpine image. Both application Dockerfiles build from node:22-alpine with npm install. The backend generates Prisma Client and compiles source; its start script applies migrations before starting dist/server.js. The frontend builds Vite assets and serves them with nginx:1.27-alpine. These are repository configuration facts, not a verified hosted topology. Sources: [docker-compose.yml](../../../docker-compose.yml#L1), [backend/Dockerfile](../../../backend/Dockerfile#L1), [backend/package.json](../../../backend/package.json#L1), [frontend/Dockerfile](../../../frontend/Dockerfile#L1).
 
-The frontend Nginx configuration proxies `/api/` to `http://backend:4000/api/` and uses `try_files $uri $uri/ /index.html` for SPA routes. The Vite development server instead proxies `/api` to localhost:4000. The Vite build also copies index.html to 404.html as a static-host fallback. Sources: [frontend/nginx.conf](../../../frontend/nginx.conf#L1), [frontend/vite.config.ts](../../../frontend/vite.config.ts#L1).
+The frontend Nginx configuration proxies `/api/` to `http://backend:4000/api/` and uses `try_files $uri $uri/ /index.html` for SPA routes. This is the local Docker Compose configuration only. The Vite development server instead proxies `/api` to localhost:4000. The Vite build also copies index.html to 404.html as a static-host fallback. Sources: [frontend/nginx.conf](../../../frontend/nginx.conf#L1), [frontend/vite.config.ts](../../../frontend/vite.config.ts#L1).
 
 Project documents name `https://happypatient-f.onrender.com` and `https://happypatient.onrender.com/api`. Neither deployment was contacted in this repair. Sleeping hosts pause process timers; an external job caller is a proposed operational integration until independently demonstrated. See [repository evidence](../evidence/00-project-facts.md).
 

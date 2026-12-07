@@ -8,3 +8,4 @@ coverage
 *.log
 backend/prisma/dev.db
 *.tsbuildinfo
+/submissions/sprint6/private/
