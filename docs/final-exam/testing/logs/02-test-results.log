@@ -1,0 +1,12 @@
+Frontend
+Command: npm test --workspace frontend
+Exit: 0
+Vitest: 33 test files passed; 151 tests passed; 0 failed; 0 skipped.
+
+Backend and PostgreSQL acceptance
+Command:
+  env -u DATABASE_URL -u SPRINT4_DATABASE_URL DATABASE_URL='postgresql://hp_validation@127.0.0.1:55439/hp_validation_20261207?schema=public' SPRINT4_DATABASE_URL='postgresql://hp_validation@127.0.0.1:55439/hp_validation_20261207?schema=public' npm test --workspace backend
+Exit: 0
+Vitest: 18 test files passed; 268 tests passed; 0 failed; 0 skipped.
+Opt-in PostgreSQL suites: completion.integration.test.ts 15 passed; sprint4.integration.test.ts 5 passed.
+Database: fresh disposable local PostgreSQL 18.6; synthetic fixtures only.

@@ -1,0 +1,182 @@
+{
+  "searchKeyboardAndBottom": {
+    "focusedInDialog": "find-filter-specialty-search",
+    "focusedAfterEsc": "Filters (0)",
+    "searchBottom": {
+      "fab": {
+        "x": 1278,
+        "y": 680,
+        "width": 56,
+        "height": 56,
+        "top": 680,
+        "right": 1334,
+        "bottom": 736,
+        "left": 1278
+      },
+      "nextBtn": {
+        "x": 1290.9375,
+        "y": 2155.078125,
+        "width": 51.0625,
+        "height": 44,
+        "top": 2155.078125,
+        "right": 1342,
+        "bottom": 2199.078125,
+        "left": 1290.9375
+      },
+      "overlaps": false,
+      "scrollY": 32
+    }
+  },
+  "bookingOverlap_1366": {
+    "step4Overlap": {
+      "fabRect": {
+        "x": 1278,
+        "y": 715.390625,
+        "width": 56,
+        "height": 56,
+        "top": 715.390625,
+        "right": 1334,
+        "bottom": 771.390625,
+        "left": 1278
+      },
+      "confirmRect": {
+        "x": 789.65625,
+        "y": 624.390625,
+        "width": 169.34375,
+        "height": 44,
+        "top": 624.390625,
+        "right": 959,
+        "bottom": 668.390625,
+        "left": 789.65625
+      },
+      "fabStyle": "static",
+      "shellTransform": "none",
+      "shellBackdrop": "none",
+      "overlaps": false
+    },
+    "confirmedBottomOverlap": {
+      "fabRect": {
+        "x": 1278,
+        "y": 1136.953125,
+        "width": 56,
+        "height": 56,
+        "top": 1136.953125,
+        "right": 1334,
+        "bottom": 1192.953125,
+        "left": 1278
+      },
+      "viewApptsRect": {
+        "x": 779.453125,
+        "y": 1045.953125,
+        "width": 179.546875,
+        "height": 44,
+        "top": 1045.953125,
+        "right": 959,
+        "bottom": 1089.953125,
+        "left": 779.453125
+      },
+      "barRect": {
+        "x": 288,
+        "y": 1030.953125,
+        "width": 690,
+        "height": 74,
+        "top": 1030.953125,
+        "right": 978,
+        "bottom": 1104.953125,
+        "left": 288
+      },
+      "overlapsViewAppts": false,
+      "overlapsBar": false
+    }
+  },
+  "bookingOverlap_390": {
+    "step4Overlap": {
+      "fabRect": {
+        "x": 306,
+        "y": 1067.796875,
+        "width": 52,
+        "height": 52,
+        "top": 1067.796875,
+        "right": 358,
+        "bottom": 1119.796875,
+        "left": 306
+      },
+      "confirmRect": {
+        "x": 211.65625,
+        "y": 634,
+        "width": 157.34375,
+        "height": 44,
+        "top": 634,
+        "right": 369,
+        "bottom": 678,
+        "left": 211.65625
+      },
+      "fabStyle": "static",
+      "shellTransform": "none",
+      "shellBackdrop": "none",
+      "overlaps": false
+    },
+    "confirmedBottomOverlap": {
+      "fabRect": {
+        "x": 306,
+        "y": 2015.734375,
+        "width": 52,
+        "height": 52,
+        "top": 2015.734375,
+        "right": 358,
+        "bottom": 2067.734375,
+        "left": 306
+      },
+      "viewApptsRect": {
+        "x": 157.09375,
+        "y": 1581.9375,
+        "width": 167.546875,
+        "height": 44,
+        "top": 1581.9375,
+        "right": 324.640625,
+        "bottom": 1625.9375,
+        "left": 157.09375
+      },
+      "barRect": {
+        "x": 10,
+        "y": 1514.9375,
+        "width": 370,
+        "height": 122,
+        "top": 1514.9375,
+        "right": 380,
+        "bottom": 1636.9375,
+        "left": 10
+      },
+      "overlapsViewAppts": false,
+      "overlapsBar": false
+    }
+  },
+  "practiceFailedSave390": {
+    "scrollY": 1296,
+    "viewportHeight": 844,
+    "headerBottom": 74,
+    "feedbackText": "Synthetic save failure: clinic location service temporarily unavailable.",
+    "feedbackRect": {
+      "x": 47,
+      "y": 39.765625,
+      "width": 296,
+      "height": 67.59375,
+      "top": 39.765625,
+      "right": 343,
+      "bottom": 107.359375,
+      "left": 47
+    },
+    "feedbackVisibleBelowHeader": false,
+    "feedbackAboveViewport": false,
+    "saveBtnRect": {
+      "x": 199,
+      "y": 666.984375,
+      "width": 144,
+      "height": 57,
+      "top": 666.984375,
+      "right": 343,
+      "bottom": 723.984375,
+      "left": 199
+    }
+  }
+}

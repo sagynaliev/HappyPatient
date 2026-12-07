@@ -1,0 +1,19 @@
+Frontend typecheck
+Command: npm run typecheck --workspace frontend
+Exit: 0
+Result: tsc -b --pretty false
+
+Backend typecheck
+Command: npm run typecheck --workspace backend
+Exit: 0
+Result: tsc --noEmit
+
+Frontend production build
+Command: npm run build --workspace frontend
+Exit: 0
+Result: TypeScript and Vite production build completed.
+
+Backend production build
+Command: npm run build --workspace backend
+Exit: 0
+Result: TypeScript compilation and asset copy completed.

@@ -1,0 +1,19 @@
+Validation baseline
+Date: 2026-12-07 (+0500)
+Git state captured: 2026-12-07 17:35:12 +0500
+Branch: sprint4-6-and-cleanup
+HEAD: 1027739402ceb9d98d85d2c0a23445e6a52f7899
+Node.js: v24.21.0
+npm: 11.19.0
+PostgreSQL server: 18.6 (Homebrew)
+Prisma CLI: 6.19.3
+
+At baseline: no unstaged tracked diff; application source matched HEAD.
+Already staged additions (preserved):
+  .claude/launch.json
+  submissions/HANDOFF.md
+  submissions/demo-script-sprint5-6.md
+  submissions/user-stories.tsv
+  submissions/user-stories.xlsx
+docs/final-exam/ was already untracked; docs/final-exam/testing/ was absent.
+No application source was changed for this validation. No stage/commit operation was performed.

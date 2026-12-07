@@ -1,0 +1,60 @@
+sequenceDiagram
+    actor Patient
+    participant UI as React SPA
+    participant API as Express API
+    participant DB as PostgreSQL via Prisma
+    participant N as Notification
+    participant E as Resend
+    Patient->>UI: Search for a doctor
+    UI->>API: GET /api/doctors?category=Cardiology&timeZone=Asia%2FAlmaty
+    API->>DB: Approved doctors, active category, eligible location
+    API->>DB: Next free slots and current consultation prices
+    API-->>UI: 200 doctors collection
+    Patient->>UI: Choose a free slot and confirm
+    UI->>API: POST /api/doctors/:doctorId/schedule/:slotId/book
+    API->>DB: Load approved doctor with active category
+    alt Doctor unavailable
+        API-->>UI: 404
+    else Doctor eligible
+        API->>DB: Prior occupied visits and active effective pricing rules
+        API->>API: Derive first/follow-up type and capture price/place snapshot
+        alt No consultation price
+            API-->>UI: 409 price unavailable
+        else Price available
+            API->>DB: updateMany where slot is FREE and startAt is future
+            alt Updated count is zero
+                API-->>UI: 409 slot unavailable
+            else Updated count is one
+                API->>DB: Read slot response fields
+                API->>N: Start booking notification recording without awaiting completion
+                API-->>UI: 201 slot and reference
+                N->>DB: Record notifications and delivery payload
+                N->>E: Attempt configured email delivery
+            end
+        end
+    end
+    Patient->>UI: Check in near the visit time
+    UI->>API: POST /api/appointments/:slotId/check-in
+    API->>DB: Read booking and patient
+    API->>API: Validate BOOKED status and time window
+    alt Missing, forbidden, already occupied or outside window
+        API-->>UI: 404, 403, 409 or 400 as applicable
+    else Eligible check-in
+        rect rgb(235, 245, 255)
+            API->>DB: updateMany where id, status BOOKED and patientId match
+            alt Updated count is zero
+                DB-->>API: No receipt created by this request
+            else Updated count is one
+                API->>DB: Upsert Receipt by unique slotId
+                DB-->>API: Receipt
+            end
+        end
+        alt Concurrent request changed booking
+            API-->>UI: 409
+        else Transaction returned receipt
+            API->>N: Start check-in notification recording
+            API-->>UI: 200 checkedIn, reference, receipt
+            N->>DB: Persist notification delivery state
+            N->>E: Attempt configured receipt email with PDF
+        end
+    end

@@ -1,0 +1,29 @@
+flowchart TB
+    subgraph client[Browser]
+        SPA["React 19 SPA<br/>React Router, TypeScript, CSS"]
+    end
+    subgraph api_process[Node.js API process]
+        HTTP["Express 5<br/>Authentication, roles, validation"]
+        Logic["Booking, practice addresses<br/>clinical records, pricing, administration"]
+        Jobs["Three in-process workers<br/>release, reminders, email retry"]
+        AI["Optional patient AI assistant"]
+        Email["Persisted notification delivery"]
+        ORM["Prisma 6 client"]
+        HTTP --> Logic
+        HTTP --> AI
+        Logic --> ORM
+        Logic --> Email
+        Jobs --> ORM
+        Jobs --> Email
+        Email --> ORM
+    end
+    PG[("PostgreSQL<br/>records, snapshots, notifications, audits")]
+    Resend["Resend email service"]
+    Groq["Groq model API"]
+    Scheduler["External scheduler<br/>deployment configuration unverified"]
+    SPA -->|"REST /api, Bearer JWT for protected routes"| HTTP
+    ORM -->|SQL| PG
+    Email --> Resend
+    AI -->|HTTPS| Groq
+    AI -->|Read and propose tools| ORM
+    Scheduler -.->|"Authenticated POST /api/internal/jobs"| HTTP

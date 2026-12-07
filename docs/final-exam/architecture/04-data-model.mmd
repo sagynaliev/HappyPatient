@@ -1,0 +1,259 @@
+%% Generated from backend/prisma/schema.prisma; baseline 1027739402ceb9d98d85d2c0a23445e6a52f7899
+erDiagram
+    User {
+        string id PK
+        string email UK
+        string passwordHash
+        string firstName
+        string lastName
+        string phone UK "nullable"
+        string iin UK "nullable"
+        Role role
+        datetime createdAt
+        datetime updatedAt
+    }
+    Doctor {
+        string id PK
+        string userId FK, UK
+        string categoryId FK
+        string office "nullable"
+        string city "nullable"
+        string locationId FK "nullable"
+        string clinicName "nullable"
+        string streetAddress "nullable"
+        string officeNumber "nullable"
+        int consultationFee "nullable"
+        DoctorVerificationStatus verificationStatus
+        datetime createdAt
+        datetime updatedAt
+    }
+    DoctorApplication {
+        string id PK
+        string doctorId FK, UK
+        string documentName
+        string documentType
+        bytes documentBytes
+        int documentSize
+        string documentHash
+        datetime submittedAt
+        datetime reviewedAt "nullable"
+        string reviewerId FK "nullable"
+        string rejectionReason "nullable"
+        int version
+    }
+    Category {
+        string id PK
+        string name UK
+        datetime createdAt
+        boolean active
+    }
+    ResetToken {
+        string id PK
+        string userId FK
+        string tokenHash UK
+        datetime expiresAt
+        datetime usedAt "nullable"
+        datetime createdAt
+    }
+    ScheduleSlot {
+        string id PK
+        string doctorId FK
+        string patientId FK "nullable"
+        datetime startAt
+        datetime endAt
+        SlotStatus status
+        string visitPurpose "nullable"
+        string consultationType "nullable"
+        datetime bookedAt "nullable"
+        int consultationPriceKzt "nullable"
+        string consultationRuleId "nullable"
+        json place "nullable"
+        datetime checkedInAt "nullable"
+        string checkedInById FK "nullable"
+        datetime createdAt
+        datetime updatedAt
+    }
+    Notification {
+        string id PK
+        string eventKey UK
+        string userId FK
+        string slotId FK "nullable"
+        string type
+        string channel
+        string status
+        string subject
+        string message
+        string error "nullable"
+        datetime createdAt
+        datetime deliveredAt "nullable"
+        datetime readAt "nullable"
+        json deliveryPayload "nullable"
+        int attempts
+        datetime nextAttemptAt "nullable"
+        datetime lockedUntil "nullable"
+    }
+    Receipt {
+        string id PK
+        string slotId FK, UK
+        string patientId FK
+        string reference UK
+        string status
+        datetime createdAt
+        datetime printedAt "nullable"
+    }
+    CancelledAppointment {
+        string id PK
+        string slotId FK "nullable"
+        string patientId FK
+        string doctorId FK
+        datetime startAt
+        datetime endAt
+        string visitPurpose "nullable"
+        string reason
+        string cancelledById FK "nullable"
+        Role cancelledByRole
+        json place "nullable"
+        datetime createdAt
+    }
+    ExpiredAppointment {
+        string id PK
+        string appointmentId
+        string slotId
+        string doctorId
+        string patientId "nullable"
+        datetime startAt
+        datetime endAt
+        datetime bookingVersion
+        string status
+        string reason
+        json place "nullable"
+        datetime createdAt
+    }
+    MedicalEntry {
+        string id PK
+        string patientId FK
+        string doctorId FK
+        string appointmentId FK "nullable"
+        MedicalEntryCategory category
+        string title
+        string body
+        json results "nullable"
+        datetime createdAt
+        datetime updatedAt
+        int patientSequence
+    }
+    PricingRule {
+        string id PK
+        PricingKind kind
+        string doctorId "nullable"
+        string categoryId FK "nullable"
+        string consultationType "nullable"
+        string serviceCode "nullable"
+        string officeId FK "nullable"
+        string scopeKey
+        string serviceName "nullable"
+        int amountKzt
+        int ratePerHourKzt "nullable"
+        int freeMinutes
+        ParkingRounding rounding
+        int dailyCapKzt "nullable"
+        datetime effectiveFrom
+        datetime effectiveTo "nullable"
+        boolean active
+        string createdById FK "nullable"
+        datetime createdAt
+        string versionOfId FK "nullable"
+    }
+    PricingRuleAudit {
+        string id PK
+        string ruleId FK
+        string actorId FK "nullable"
+        string action
+        json oldValue "nullable"
+        json newValue "nullable"
+        datetime createdAt
+    }
+    HistoryAccessAudit {
+        string id PK
+        string actorId FK "nullable"
+        Role actorRole "nullable"
+        string targetPatientId
+        string endpoint
+        string outcome
+        datetime createdAt
+    }
+    ReminderSent {
+        string id PK
+        string appointmentId FK
+        datetime bookingVersion
+        string kind
+        datetime sentAt
+    }
+    Location {
+        string id PK
+        string name
+        LocationKind kind
+        string parentId FK "nullable"
+        boolean active
+        datetime createdAt
+    }
+    ReferenceDataAudit {
+        string id PK
+        string actorId FK "nullable"
+        string entity
+        string entityId
+        string action
+        json oldValue "nullable"
+        json newValue "nullable"
+        datetime createdAt
+    }
+    IntegrityRun {
+        string id PK
+        datetime startedAt
+        datetime finishedAt "nullable"
+        string status
+        json results "nullable"
+    }
+    VisitTreatment {
+        string id PK
+        string slotId FK
+        string serviceCode "nullable"
+        string serviceName
+        int amountKzt
+        int quantity
+        int unitPriceKzt "nullable"
+        string ruleId "nullable"
+        string addedById "nullable"
+        datetime createdAt
+    }
+    User ||..o| Doctor : "Doctor.userId"
+    Category ||..o{ Doctor : "Doctor.categoryId"
+    Location |o..o{ Doctor : "Doctor.locationId"
+    Doctor ||..o| DoctorApplication : "DoctorApplication.doctorId"
+    User |o..o{ DoctorApplication : "DoctorApplication.reviewerId"
+    User ||..o{ ResetToken : "ResetToken.userId"
+    Doctor ||..o{ ScheduleSlot : "ScheduleSlot.doctorId"
+    User |o..o{ ScheduleSlot : "ScheduleSlot.patientId"
+    User |o..o{ ScheduleSlot : "ScheduleSlot.checkedInById"
+    User ||..o{ Notification : "Notification.userId"
+    ScheduleSlot |o..o{ Notification : "Notification.slotId"
+    ScheduleSlot ||..o| Receipt : "Receipt.slotId"
+    User ||..o{ Receipt : "Receipt.patientId"
+    ScheduleSlot |o..o{ CancelledAppointment : "CancelledAppointment.slotId"
+    User ||..o{ CancelledAppointment : "CancelledAppointment.patientId"
+    Doctor ||..o{ CancelledAppointment : "CancelledAppointment.doctorId"
+    User |o..o{ CancelledAppointment : "CancelledAppointment.cancelledById"
+    User ||..o{ MedicalEntry : "MedicalEntry.patientId"
+    Doctor ||..o{ MedicalEntry : "MedicalEntry.doctorId"
+    ScheduleSlot |o..o{ MedicalEntry : "MedicalEntry.appointmentId"
+    Category |o..o{ PricingRule : "PricingRule.categoryId"
+    User |o..o{ PricingRule : "PricingRule.createdById"
+    Location |o..o{ PricingRule : "PricingRule.officeId"
+    PricingRule |o..o{ PricingRule : "PricingRule.versionOfId"
+    PricingRule ||..o{ PricingRuleAudit : "PricingRuleAudit.ruleId"
+    User |o..o{ PricingRuleAudit : "PricingRuleAudit.actorId"
+    User |o..o{ HistoryAccessAudit : "HistoryAccessAudit.actorId"
+    ScheduleSlot ||..o{ ReminderSent : "ReminderSent.appointmentId"
+    Location |o..o{ Location : "Location.parentId"
+    User |o..o{ ReferenceDataAudit : "ReferenceDataAudit.actorId"
+    ScheduleSlot ||..o{ VisitTreatment : "VisitTreatment.slotId"
