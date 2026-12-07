@@ -17,6 +17,7 @@ This document distinguishes tasks that must be completed before exam submission 
 | Data model (ER diagram, 19 models, 7 enums, 25 migration.sql files, relationship inventory, database rules) | `architecture/04-data-model.md` | Complete |
 | Architecture source review | `architecture/03-04-review.md` | Complete |
 | UI inventory and representative screen inspection (5 screen groups, 5 UI defects) | `ui-evidence/05-ui-inventory.md` | Complete (synthetic data) |
+| Figma UI design and canonical screen/task map | `ui-evidence/05-figma-design.md`, `ui-evidence/05-figma-task-map.csv` | **Complete** — project owner reviewed and confirms complete/correct design, including interface/components; created after the working application |
 | Browser acceptance evidence (9 scenarios, 15 result rows: 13 passed, 2 failed) | `ui-evidence/07-browser-acceptance.md` | Complete (synthetic data) |
 | Development section (stack, setup, env vars, implementation patterns) | `development-maintenance/06-development.md` | Complete |
 | Maintenance proposals (3 activities) | `development-maintenance/08-maintenance.md` | Complete |
@@ -45,15 +46,15 @@ These are **not maintenance proposals**. They are gaps in evidence or decisions 
 
 ---
 
-### R2 — Human usability study and prototype evidence (HIGH PRIORITY)
+### R2 — Human usability study (HIGH PRIORITY)
 
-**What is missing.** The exam brief requires a human usability study with real participants **and** a publicly accessible prototype. These are separate requirements; satisfying one does not substitute for the other. Neither has been demonstrated. The browser acceptance evidence uses Playwright with synthetic API responses; that is not a human usability study. No prototype URL was found in the repository.
+**UI design documentation — complete.** The project owner reviewed the [Happy Patient D Figma design](https://www.figma.com/design/gz2dT0Qs0gS15JEM2NnuA5/Happy-Patient-D?node-id=6-18) and confirms that it is complete and correct, including the interface and components. The project team confirms it was created after the working application. The canonical role/task map for US01–US30 and EX01 is in [`ui-evidence/05-figma-task-map.csv`](ui-evidence/05-figma-task-map.csv).
 
-**Required action — usability study.** Conduct a moderated usability study using the protocol proposed in `final-report.md §5.4`, or an equivalent method agreed with the supervisor. Document participant consent, tasks presented, task completion outcomes, observed errors, and overall usability measure. The number of participants and recruitment criteria should be agreed before recruitment begins.
+**Human study remains missing.** The exam brief requires participant-based usability research separately from a Figma design. Existing Playwright evidence uses synthetic API responses and is not human usability evidence.
 
-**Required action — prototype.** Provide a publicly accessible prototype URL (Figma or equivalent) and confirm it reflects the current interface design. If a prototype was created outside the repository, supply the link for inclusion in the final report.
+**Required action — usability study.** Conduct a moderated study with real participants using the protocol proposed in `final-report.md §5.4`, or an approved alternative. Record consent, tasks, outcomes, errors and usability measures.
 
-**Completion test.** Final report §5 references: (a) a dated usability study with participant records, task outcomes, and a usability measure; and (b) a reachable prototype URL.
+**Completion test.** The owner-reviewed Figma source and canonical screen/task map are documented. The remaining R2 completion requirement is a dated, participant-based human usability study with its method and results.
 
 ---
 
@@ -116,7 +117,7 @@ These are addressed fully in `development-maintenance/08-maintenance.md` and sum
 
 ## 4. Mermaid diagram rendering
 
-The architecture and data-model diagrams are embedded as Mermaid code blocks in `final-report.md` and in the source `.md` files. No Mermaid CLI parser was available during inspection. **Rendering is unverified.** Before final submission, verify that the Mermaid code blocks render correctly in the target environment (GitHub, PDF export, or the exam portal). The standalone `.mmd` files (`architecture/03-system-architecture.mmd`, `architecture/03-booking-flow.mmd`, `architecture/04-data-model.mmd`) contain only Mermaid source and can be validated with `mmdc` or the Mermaid live editor.
+The architecture and data-model diagrams were successfully rendered locally with `@mermaid-js/mermaid-cli` 11.4.0, including the booking sequence Notes; the results and visual checks are recorded in [`architecture/rendered/validation.md`](architecture/rendered/validation.md). This confirms the local publication assets only. GitHub's built-in Mermaid renderer was not tested.
 
 ---
 
@@ -124,11 +125,11 @@ The architecture and data-model diagrams are embedded as Mermaid code blocks in 
 
 | # | Decision | Owner | Needed for |
 |---|---|---|---|
-| D1 | Approve or supply the authoritative backlog for `US01`–`US30` with story wording, roles, ACs, and sprint mapping | Project owner | R3 |
-| D2 | Confirm whether the 34-ID TSV/XLSX supersedes or maps onto the 30-story scope | Project owner | R3 |
-| D3 | Confirm Front Desk's status as an exam role and confirm legacy `ADMIN`→`MANAGER` mapping | Project owner | R3 |
+| D1 | Confirm whether the project-owner-designated backlog has independent instructor approval | Project owner/instructor | R3 |
+| D2 | Confirm whether the historical 34-ID TSV/XLSX is superseded; no crosswalk to US01–US30 is asserted | Project owner | R3 |
+| D3 | Confirm whether legacy `ADMIN` storage is retained under the Manager role or migrated | Project owner | R3 |
 | D4 | Decide whether legacy Parking code is retained or removed; designated scope is already excluded | Project owner/maintainer | R4 |
-| D5 | Confirm that a human usability study has been or will be conducted, and confirm prototype availability | Project owner | R2 |
+| D5 | Agree the human usability-study plan and conduct the study | Project owner | R2 |
 | D6 | Confirm production scheduler, email provider, and hosted verification are in scope for the final submission | Project owner | R5 |
 
 ---
@@ -141,10 +142,11 @@ The architecture and data-model diagrams are embedded as Mermaid code blocks in 
 | typecheck and build at HEAD | Yes | **Done** — both typechecks and both builds passed |
 | Backlog approval (US01–US30 wording/ACs/sprints) | Yes | **Not done (R3)** |
 | Human usability study with real participants | Yes (per exam brief) | **Not done (R2)** |
-| Publicly accessible prototype | Yes (per exam brief, separate requirement) | **Not found (R2)** |
+| Figma design and screen/task documentation | Yes (per exam brief) | **Complete — owner reviewed and confirmed the design is complete/correct (created after the working application)** |
+| Human usability study with real participants | Yes (separate requirement) | **Not done (R2)** |
 | Parking scope owner decision | Yes (story traceability) | **Resolved in designated US22/US24; legacy cleanup remains R4** |
 | Hosted deployment / scheduler verification | Yes (R5) | **Not done** |
 | Profile address save-and-reload (profile endpoint) | Partial (R6) | **Partial — search readback and snapshot passed; profile read-back not covered** |
 | README frontend test count updated (108 → 151) | Recommended | **Not done** |
-| Mermaid rendering verified | Before PDF/portal submission | **Not done** |
-| Final report PDF export | Before submission portal | **Not yet created** |
+| Mermaid rendering verified | Before PDF/portal submission | **Complete locally with Mermaid CLI 11.4.0; GitHub rendering not tested** |
+| Final report DOCX/PDF export | Before submission portal | **Refreshed; see `export/export-check.md` for checks and remaining review limits** |
