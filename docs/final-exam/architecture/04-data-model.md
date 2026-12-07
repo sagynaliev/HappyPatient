@@ -661,7 +661,7 @@ Model directives: `@@index([slotId])`.
 
 ## Declared relationship inventory
 
-Each row corresponds to one @relation with fields/references. “Not explicit” requires consulting migration SQL for the concrete database delete action; it is not a claim of absent referential integrity.
+Each row corresponds to one @relation with fields/references. "Not explicit" requires consulting migration SQL for the concrete database delete action; it is not a claim of absent referential integrity.
 
 | Parent | Child and owning field | Parent per child | Children per parent | onDelete in schema |
 |---|---|---|---|---|

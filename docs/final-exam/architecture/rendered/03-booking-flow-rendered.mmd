@@ -12,6 +12,7 @@ sequenceDiagram
     API-->>UI: 200 doctors collection
     Patient->>UI: Choose a free slot and confirm
     UI->>API: POST /api/doctors/:doctorId/schedule/:slotId/book
+    Note over UI,API: Body contains visitPurpose and channel. Patient JWT required.
     API->>DB: Load approved doctor with active category
     alt Doctor unavailable
         API-->>UI: 404
@@ -28,6 +29,7 @@ sequenceDiagram
                 API->>DB: Read slot response fields
                 API->>N: Start booking notification recording without awaiting completion
                 API-->>UI: 201 slot and reference
+                Note over N, E: Delivery may interleave with response, persisted state supports retry.
                 N->>DB: Record notifications and delivery payload
                 N->>E: Attempt configured email delivery
             end
@@ -35,12 +37,15 @@ sequenceDiagram
     end
     Patient->>UI: Check in near the visit time
     UI->>API: POST /api/appointments/:slotId/check-in
+    Note over UI,API: Patient, Front Desk or Manager, patients limited to their own booking.
     API->>DB: Read booking and patient
     API->>API: Validate BOOKED status and time window
+    Note over API: Opens 30 minutes before start, closes at start plus 10 minutes.
     alt Missing, forbidden, already occupied or outside window
         API-->>UI: 404, 403, 409 or 400 as applicable
     else Eligible check-in
         rect rgb(235, 245, 255)
+            Note over API,DB: One Prisma transaction
             API->>DB: updateMany where id, status BOOKED and patientId match
             alt Updated count is zero
                 DB-->>API: No receipt created by this request
