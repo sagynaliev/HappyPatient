@@ -1,9 +1,11 @@
 import { app } from './app';
+import { installAppClock } from './clock';
 import { config } from './config';
 import { prisma } from './prisma';
 import { releaseUnattendedSlots, sendUpcomingReminders } from './appointmentLifecycle';
 import { retryPendingEmails } from './emailDelivery';
 
+installAppClock();
 const server = app.listen(config.PORT, () => console.log(`API listening on ${config.PORT}`));
 
 /** Runs a background job on a timer without stacking runs: a slow run is skipped over, not doubled. */

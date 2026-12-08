@@ -5,7 +5,7 @@ import "../styles/breadcrumbs.css";
 
 type Crumb = { label: string; to?: string };
 
-const ADMIN_SECTIONS: Record<string, string> = { dashboard: "Dashboard", users: "Users", doctors: "Doctors", appointments: "Appointments", reports:"Reports",pricing:"Pricing",statistics:"Statistics","reference-data":"Specialties & locations" };
+const ADMIN_SECTIONS: Record<string, string> = { dashboard: "Dashboard", users: "Users", doctors: "Doctors", appointments: "Appointments", reports:"Reports",pricing:"Pricing",statistics:"Statistics","reference-data":"Specialties & locations",time:"Demo time" };
 
 export function buildCrumbs(pathname: string, labels: Record<string, string>, role?: string): Crumb[] {
   const home: Crumb = { label: "Home", to: "/" };

@@ -7,6 +7,7 @@ const tools = [
   { to: "/manager/pricing", label: "Pricing" },
   { to: "/manager/statistics", label: "Statistics" },
   { to: "/manager/reference-data", label: "Specialties & locations" },
+  { to: "/manager/time", label: "Demo time" },
 ];
 
 export default function AdminLayout() {

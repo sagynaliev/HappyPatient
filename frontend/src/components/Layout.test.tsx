@@ -77,6 +77,7 @@ describe("shared header", () => {
     expect(screen.getAllByRole("link", { name: "Dashboard" })).toHaveLength(1);
     expect(screen.getByRole("link", { name: "Users" })).toHaveAttribute("href", "/manager/users");
     expect(screen.getByRole("link", { name: "Statistics" })).toHaveAttribute("href", "/manager/statistics");
+    expect(screen.getByRole("link", { name: "Demo time" })).toHaveAttribute("href", "/manager/time");
     expect(screen.getByRole("link", { name: "Profile: Alikhan S." })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(auth.logout).toHaveBeenCalledOnce();

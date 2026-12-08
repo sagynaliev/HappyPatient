@@ -28,7 +28,7 @@ HappyPatient is a doctor–patient platform for the SOE 202 course. The agreed b
 | Front Desk | Find a patient by IIN, register a walk-in, confirm arrival and print a registration receipt |
 | Manager | Review doctor applications, manage global consultation/treatment pricing and supported locations, find people and appointments, and review business statistics |
 
-Manager is a platform-wide business role across clinics. It has no clinical-record access, technical monitoring panel, role editor or demo-clock control. Parking is excluded. Existing staff accounts remain usable through the database role mapping.
+Manager is a platform-wide business role across clinics. It has no clinical-record access, technical monitoring panel or role editor. Manager → Demo time restores the classroom clock controls; see [time-control operation and limits](docs/manager-time-control.md). Parking is excluded. Existing staff accounts remain usable through the database role mapping.
 
 ## Local development
 
