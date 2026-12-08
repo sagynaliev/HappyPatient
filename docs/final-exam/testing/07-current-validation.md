@@ -24,6 +24,21 @@ The frontend test script runs `vitest run` with jsdom and `frontend/src/testSetu
 | Backend production build | Passed | 0 |
 | Disposable-database migrations | 25 applied; schema up to date | 0 |
 
+## Later locally reported working-tree run
+
+The project owner also confirmed a later local run with the following reported results:
+
+| Check | Reported result |
+|---|---|
+| Frontend tests | 162 passed |
+| Backend tests | 259 passed; 20 database-dependent tests skipped |
+| Frontend typecheck | Passed |
+| Backend typecheck | Passed |
+| Frontend production build | Passed |
+| Backend production build | Passed |
+
+The reported run included a pre-existing uncommitted doctor-directory test. This documentation does not attribute the 162/259 counts to a clean commit or to a repeatable clean-commit baseline. No application tests, migrations or live database checks were rerun while adding the usability study; the owner-confirmed counts are retained as working-tree evidence only.
+
 Commands and sanitized runner summaries are in [logs/02-test-results.log](./logs/02-test-results.log) and [logs/03-typechecks-builds.log](./logs/03-typechecks-builds.log).
 
 ## PostgreSQL evidence
@@ -48,3 +63,7 @@ The current integration suite does **not** reload the doctor's profile after sav
 - Browser checks, hosted-service checks, lint, and manual usability checks were not run as part of this validation request.
 
 See [logs/00-baseline.log](./logs/00-baseline.log) for the captured Git state and [logs/01-database.log](./logs/01-database.log) for isolated database setup and cleanup evidence.
+
+## Documentation revision 8 December
+
+The report now records one anonymized participant (P1) performing Patient, Doctor, Manager and Front Desk tasks. Three situations were assisted; the other performed tasks were completed independently according to the team. This update adds no new application test execution. The actual named baseline cases and QA expectations are mapped in [10-story-test-and-qa-map.md](10-story-test-and-qa-map.md).

@@ -150,7 +150,7 @@ Rescheduling conditionally takes a future free slot, frees the old booking and r
 
 ### Search eligibility and pricing
 
-Public search filters approved doctors by active category and eligible location, with optional text/category/city/office/availability/time-of-day criteria. It returns a doctor collection with current display prices and at most one next free slot per doctor. Client pagination must not be confused with API eligibility. No claim about the hosted 300-versus-3 discrepancy is resolved here. Source: [backend/src/routes.ts](../../../backend/src/routes.ts#L219).
+Public search filters approved doctors by active category and eligible location, with optional text/category/city/office/availability/time-of-day criteria. It returns a doctor collection with current display prices and at most one next free slot per doctor. Client pagination must not be confused with API eligibility. The project owner confirmed that all 300 doctors now appear; this task did not independently recontact the hosted API or verify the deployed dataset/build. Source: [backend/src/routes.ts](../../../backend/src/routes.ts#L219).
 
 Pricing filters applicable kind, dates, consultation-type parts and optional scope identifiers, then sorts by:
 
@@ -168,7 +168,7 @@ Thus presence of a type outranks no type; doctor/category/office scope outranks 
 
 `POST /api/internal/jobs` checks a bearer JOBS_SECRET and invokes those three jobs. It does not run integrity checks. `runAndStoreIntegrity` and `runDailyIntegrityIfDue` exist in adminOperations.ts, but no runtime caller was found in the inspected backend source. `IntegrityRun` is a standalone results model, not evidence of a running schedule. Sources: [backend/src/routes.ts](../../../backend/src/routes.ts#L1133), [backend/src/adminOperations.ts](../../../backend/src/adminOperations.ts#L1).
 
-`clock.ts` defines installAppClock and offset helpers, but no caller installs that replacement in the inspected runtime. `/api/time` returns enabled:false and offsetMinutes:0. Source: [backend/src/clock.ts](../../../backend/src/clock.ts#L1), [backend/src/routes.ts](../../../backend/src/routes.ts#L1139).
+Commit `ef77c13` (2026-12-08) restored Manager platform-time controls. `server.ts` calls `installAppClock()` at startup, and `/api/time` reports the process-local shifted state. `/api/manager/time` changes an offset or exact Asia/Almaty time, immediately runs missed-visit/reminder/email processing, and rejects overlapping changes. `TIME_CONTROL=off` disables changes and reports real time; unset or `on` enables the classroom feature. JWT/auth/reset validity and request limits use real time, while scheduling, visit, reminder and medical-note business rules use platform time. The offset resets on restart/redeploy and is not shared across independent API instances. Source: [backend/src/clock.ts](../../../backend/src/clock.ts#L1), [backend/src/server.ts](../../../backend/src/server.ts#L1), [backend/src/routes.ts](../../../backend/src/routes.ts#L1137), [docs/manager-time-control.md](../../manager-time-control.md).
 
 The optional assistant requires patient authentication and a configured Groq key to serve model responses. Its daily limiter runs before the missing-key check. It can propose a booking for confirmation; it does not automatically execute a booking. Provider quotas, actual model availability and inbox delivery were not verified. Source: [backend/src/assistant.ts](../../../backend/src/assistant.ts#L1).
 

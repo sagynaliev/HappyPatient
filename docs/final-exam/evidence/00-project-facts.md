@@ -1,5 +1,15 @@
 # HappyPatient project facts and evidence
 
+**Current documentation revision:** 8 December 2026, practice group 02-P.
+
+The final scope is the designated Google Sheet US01–US30. Figma is owner-reviewed and complete, created after implementation. All 300 doctors are owner-confirmed visible. P1 completed all four role workflows, with three assisted findings and other performed tasks independent. IIN validation accepts twelve digits (d086815); Manager time controls are restored (ef77c13). See the current [final report](../final-report.md), [readiness](../submission-readiness.md) and [test/QA map](../testing/10-story-test-and-qa-map.md).
+
+The source inventory below is retained as a dated historical collection from 7 December. Its branch/worktree observations and earlier test counts are not the current release state. The full PostgreSQL baseline is separately recorded in [07-current-validation.md](../testing/07-current-validation.md).
+
+## Archived source collection of 7 December
+
+# Historical source collection
+
 **Inspection date:** 2026-12-07 (Asia/Almaty)<br>
 **Repository:** `/Users/alikhansagyn/Documents/HappyPatient`<br>
 **Branch:** `sprint4-6-and-cleanup`<br>
@@ -57,6 +67,7 @@ No unstaged changes to tracked files were reported at the baseline check; `docs/
 ### Registration, doctor verification, and practice locations
 
 - Patient registration, sign-in, recovery, and profile endpoints are in [`routes.ts`](../../../backend/src/routes.ts#L39-L149). The UI is in [`AuthPages.tsx`](../../../frontend/src/pages/AuthPages.tsx#L139-L346).
+- IIN validation changed in commit `d08681525919c1a3aaa336db2e3d3beaee5b1e03`: exactly 12 ASCII digits are accepted and checksum/date checks were removed. Database uniqueness remains enforced through the IIN unique field and duplicate-identifier handling. Source: [`validation.ts`](../../../backend/src/validation.ts), [`iin.ts`](../../../frontend/src/lib/iin.ts), and [`schema.prisma`](../../../backend/prisma/schema.prisma).
 - Doctor registration validates a qualification PDF/JPG/PNG up to 5 MB, stores document bytes and metadata, creates a `PENDING` doctor, supports rejected resubmission, and restricts document download to the doctor or Manager. Manager decisions are versioned and concurrency-checked. See [`doctorApplications.ts`](../../../backend/src/doctorApplications.ts#L12-L94) and the `DoctorApplication`/`Doctor` models in [`schema.prisma`](../../../backend/prisma/schema.prisma#L51-L97).
 - Doctor availability is gated on approval by [`middleware.ts`](../../../backend/src/middleware.ts#L16-L24). The README also states that pending/rejected doctors cannot publish availability or appear in patient search.
 - Practice data includes legacy text fields and an optional linked location. The directory is a City → Clinic → Floor → Office hierarchy. Doctors may also have supported-city custom practice text. Current APIs are in [`routes.ts`](../../../backend/src/routes.ts#L215-L395), with hierarchy validation in [`locations.ts`](../../../backend/src/locations.ts). Appointment slots and cancellation/expiry records hold place snapshots so later changes to a doctor's address do not rewrite historical visit locations; see [`schema.prisma`](../../../backend/prisma/schema.prisma#L122-L153) and [`bookingSnapshot.ts`](../../../backend/src/bookingSnapshot.ts).
@@ -93,7 +104,7 @@ The dated UI evidence report records a read-only hosted request, not a request m
 - Relevant backend eligibility rules are confirmed in [`routes.ts`](../../../backend/src/routes.ts#L219-L358): `verificationStatus: APPROVED`, active category, assigned location or active city, and exclusion of inactive office IDs. Optional filters add further conditions; availability/time-of-day filters require future free slots.
 - A prior report recorded 302 database doctor records, 301 approved, and 300 API matches, but did not preserve the request URL/query, response, database identity, or per-record eligibility state. The later report explicitly says it cannot establish which hosted records exist or meet current rules without authorized database access.
 
-The hosted response of three and the prior report's 300 are recorded observations. Eligibility/data/deployment changes as the cause of the discrepancy remain hypotheses. No hosted database access or modification is reported.
+The hosted response of three and the prior report's 300 are recorded historical observations. The project owner has confirmed that all 300 doctors now appear. This is owner-confirmed resolution only: this task did not independently recontact the hosted API, inspect hosted database records, or verify the deployed build. The historical 3-doctor request remains dated evidence and should not be presented as a current hosted test.
 
 Evidence source: [`docs/ui-ux-completion-2026-12-06.md`](../../ui-ux-completion-2026-12-06.md#L595-L608).
 
@@ -115,4 +126,4 @@ The repository contains 33 frontend and 18 backend Vitest test files (51 total),
 | [`docs/sprint56-status.md`](../../sprint56-status.md#L41-L58), older | 167 backend and 68 frontend tests; five PostgreSQL integration tests. | Earlier test baseline, not a current run. |
 | [`docs/ui-ux-completion-2026-12-06.md`](../../ui-ux-completion-2026-12-06.md#L647-L694), latest dated section says 2026-12-07 | Full frontend suite reported as 33 files/143 tests passed; typecheck/build reported passed. Profile browser checks are reported at desktop/mobile sizes. Address-save/response checks used synthetic intercepted APIs; the report says no disposable `SPRINT4_DATABASE_URL` DB was available for reload persistence. | Historical, with mocked UI checks and no real persistence check for the latest Profile changes. |
 
-This collection did not run tests, build, typecheck, browser automation, SQL, or live requests. Browser checks and human usability studies are different evidence classes; no human usability study is identified in the inspected documents.
+This collection did not rerun tests, builds, typechecks, browser automation, SQL or live requests. The project owner later confirmed that human usability sessions were conducted and recorded. They are summarized in [`08-usability-study.md`](../testing/08-usability-study.md); no raw recordings or private consent records are included in this pack. Browser checks and human usability sessions remain different evidence classes.

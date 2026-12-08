@@ -136,7 +136,7 @@
 
 | Issue | Priority | Location |
 |---|---|---|
-| Human usability study not conducted | High (exam requirement) | `submission-readiness.md` R2 |
+| P1 usability study conducted across four roles; detailed per-story execution log limited | High (exam requirement) | `docs/final-exam/testing/08-usability-study.md` |
 | Hosted deployment verification missing | Medium | `submission-readiness.md` R5 |
 | External scheduler not demonstrated | Medium | `submission-readiness.md` R5 |
 | Profile address save-and-reload not fully tested | Low | `submission-readiness.md` R6 |

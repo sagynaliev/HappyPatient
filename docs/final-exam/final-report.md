@@ -1,20 +1,27 @@
-# HappyPatient — Final Examination Report
+# HappyPatient Final Examination Report
 
-**Project:** HappyPatient (SOE 202, Project 1)  
-**Branch:** `sprint4-6-and-cleanup`  
-**Commit:** `1027739402ceb9d98d85d2c0a23445e6a52f7899`  
-**Inspection date:** 2026-12-07 (Asia/Almaty)
+**Course:** SOE 202 Introduction to Software Engineering and Process  
+**Project:** Project 1 HappyPatient  
+**Practice group:** 02-P  
+**Documentation revision:** 8 December 2026 (Asia/Almaty)
 
-> **Evidence classification used throughout this report.**
-> *Source-verified* means the described behavior was traced to current application code during inspection.
-> *Validated* means the result comes from the current-commit validation run recorded in `testing/07-current-validation.md` (SHA `1027739`, 2026-12-07).
-> *Historical* means a prior project document claims the result; it was not re-executed for this report.
-> *Synthetic* means a browser or test run used intercepted API responses, not a real database.
-> *Unverified* means no confirming evidence was found in the inspected materials.
->
-> Application code, dependencies, and Git state were not changed while preparing this report. No server, browser automation session, or provider call was initiated. The validation run recorded in `testing/07-current-validation.md` was a separate task; its results are cited here but not re-executed.
+HappyPatient connects patients with doctors and supports appointment booking, clinical records and clinic operations. This report presents the requirements, implemented features, architecture, data model, UI design, development, testing and maintenance plan.
 
----
+| Team member | Contribution area |
+|---|---|
+| Alikhan Sagyn | Frontend workflows and interface development |
+| Damir Abilkasimov | Frontend screens and staff workflows |
+| Zhanasyl Bekmurat | Backend implementation and verification |
+| Nurzhan Mazhenov | Backend functionality and data handling |
+
+**Project presentation video:** [Watch the HappyPatient project presentation](https://youtu.be/XwNhVQFMreU)  
+**Usability test recording:** [Watch the moderated P1 usability session](https://youtu.be/oUaJFfbs3Ao)  
+**Working application:** [Open HappyPatient](https://happypatient-f.onrender.com)  
+**Repository:** [HappyPatient on GitHub](https://github.com/sagynaliev/HappyPatient)  
+**Design:** [Happy Patient D in Figma](https://www.figma.com/design/gz2dT0Qs0gS15JEM2NnuA5/Happy-Patient-D?node-id=6-18)  
+**User stories:** [Canonical backlog and QA sheets](https://docs.google.com/spreadsheets/d/1T4sKiobygMw9dQnKSm25fZMHiWmfR87ZMZ3aGHAnljA/edit?gid=1960400302)
+
+The source baseline is commit `1027739` (7 December 2026). Later documented changes include twelve-digit IIN validation (`d086815`) and restored Manager time controls (`ef77c13`, 8 December). The fully database-backed test results remain attributed to their original baseline; later runs and ongoing fixes are identified separately in section 7.
 
 ## 1. Requirements Specification
 
@@ -22,9 +29,9 @@
 
 HappyPatient is a doctor-patient platform for finding doctors, booking visits, managing clinical records, and supporting clinic operations. The README identifies Patient, Doctor, Manager, and Front Desk as operational roles. Manager accounts can also access Front Desk operations in the current route configuration.
 
-**Backlog status — designated by project owner, not independently approved.** The complete requirements source is the Google Sheet [main tab](https://docs.google.com/spreadsheets/d/1T4sKiobygMw9dQnKSm25fZMHiWmfR87ZMZ3aGHAnljA/edit?gid=1960400302#gid=1960400302), inspected 2026-12-07. The Sheet contains US01–US30 across Sprints 1–6, plus EX01 Extra. Sprint and feature grouping were forward-filled from merged cells.
+**Requirements source.** The complete requirements source is the Google Sheet [main tab](https://docs.google.com/spreadsheets/d/1T4sKiobygMw9dQnKSm25fZMHiWmfR87ZMZ3aGHAnljA/edit?gid=1960400302#gid=1960400302), inspected 2026-12-07. The Sheet contains US01–US30 across Sprints 1–6, plus EX01 Extra. Sprint and feature grouping were forward-filled from merged cells.
 
-“Pass” below is the Sheet's recorded status. It is not a claim that this task reran acceptance tests. The designated 30-ID backlog supersedes reconstructed wording in this report; the old staged 34-ID TSV/XLSX remains a conflicting historical source.
+“Pass” below is the Sheet's recorded status. It is not a claim that this task reran acceptance tests. The designated 30-ID backlog is authoritative for this report; the old 34-ID TSV/XLSX is retained as historical material and does not redefine the final scope.
 
 ### 1.2 Designated user stories and acceptance scope
 
@@ -81,81 +88,55 @@ The following grouped requirements derive from US01–US30; they are implementat
 - Numeric SLOs, audit retention, accessibility metrics and human-usability targets are not present in the designated Sheet. They are proposed implementation-derived targets and require owner decision.
 - Transition work must preserve historical bookings/prices/places and clinical chronology, apply migrations with backup/rollback, configure scheduled jobs and external providers, and train the four operational roles.
 
-### 1.5 Open decisions
+### 1.5 Release scope
 
-- Confirm whether the designated Sheet is the sole final backlog and whether the 34-ID legacy sources are superseded.
-- Confirm that EX01's Registered-user scope does not conflict with the current Patient-only assistant endpoint.
-- Confirm retained legacy `ADMIN` storage versus Manager terminology.
-- Confirm Parking exclusion and legacy parking-code cleanup.
-- Confirm numeric NFR/release acceptance targets and human-usability evidence.
-
----
+The designated Sheet defines the final US01–US30 scope. Parking is excluded and the old 34-ID backlog is historical. Manager keeps the established MANAGER-to-ADMIN storage mapping. Optional EX01 is Patient-only in current code; measurable future NFR targets and any expansion of that extra feature remain maintenance decisions.
 
 ## 2. Main Features
 
-This section summarises the 30 core stories by role using the project-owner-designated Sheet. The behavior column is implementation evidence, not an acceptance result. Legacy numeric IDs from old TSV/XLSX sources are not shown or mapped here.
+The annotated task list below states the task, problem solved and concise implemented behavior for all 30 core stories. Source references describe implementation; they do not imply a new acceptance run.
 
-### Patient
+| ID | Actor | Task | Problem solved | Concise implemented behavior | Source |
+|---|---|---|---|---|---|
+| US01 | Patient | Register an account | Create an identifiable Patient account and confirmation. | Registration UI/API validate fields and create one account. | [`AuthPages.tsx`](../../frontend/src/pages/AuthPages.tsx); [`routes.ts`](../../backend/src/routes.ts#L39-L48) |
+| US02 | Registered user; all roles | Sign in, sign out, recover password | Protect role workspaces and recover access. | Session login/logout/reset and frontend/backend role guards. | [`AuthPages.tsx`](../../frontend/src/pages/AuthPages.tsx); [`middleware.ts`](../../backend/src/middleware.ts#L13-L24); [`routes.ts`](../../backend/src/routes.ts#L50-L124) |
+| US03 | Registered user | View/update own profile | Keep permitted details correct. | Authenticated profile view/update with supported fields only. | [`ProfilePage.tsx`](../../frontend/src/pages/ProfilePage.tsx); [`routes.ts`](../../backend/src/routes.ts#L125-L149) |
+| US04 | Doctor | Submit qualification/corrections | Gate Doctor participation on review. | Qualification upload creates Pending application and limits document access. | [`DoctorRegistrationPage.tsx`](../../frontend/src/pages/DoctorRegistrationPage.tsx); [`doctorApplications.ts`](../../backend/src/doctorApplications.ts#L12-L76) |
+| US05 | Manager | Approve/reject applications | Allow only verified doctors to publish availability. | Versioned review actions, required rejection reason and decision notification. | [`AdminDoctorsPage.tsx`](../../frontend/src/pages/AdminDoctorsPage.tsx); [`doctorApplications.ts`](../../backend/src/doctorApplications.ts#L78-L94) |
+| US06 | Patient or Front Desk staff | Search doctors | Find suitable providers. | Specialty/name/location filters and approved/active eligibility checks. | [`Search.tsx`](../../frontend/src/pages/Search.tsx); [`routes.ts`](../../backend/src/routes.ts#L215-L358) |
+| US07 | Doctor | Select/change practice address | Connect the doctor to a patient-facing location. | Directory/custom-address editor and saved-address view; booking-place snapshots preserve history. | [`DoctorPracticePage.tsx`](../../frontend/src/pages/DoctorPracticePage.tsx); [`routes.ts`](../../backend/src/routes.ts#L361-L395) |
+| US08 | Approved Doctor | Create/update working times | Produce valid bookable 30-minute capacity. | Slot creation and guarded free-future deletion. | [`DoctorSchedulePage.tsx`](../../frontend/src/pages/DoctorSchedulePage.tsx); [`routes.ts`](../../backend/src/routes.ts#L455-L479) |
+| US09 | Patient or clinic staff | View role-appropriate schedule | Coordinate visits without inappropriate disclosure. | Role-specific free/booked/occupied views and permitted visit details. | [`DoctorDashboard.tsx`](../../frontend/src/pages/DoctorDashboard.tsx); [`FrontDeskPage.tsx`](../../frontend/src/pages/FrontDeskPage.tsx); [`routes.ts`](../../backend/src/routes.ts#L480-L529) |
+| US10 | Patient | Book an appointment | Reserve one future slot and confirm arrangements. | Atomic free-slot claim with saved price/place and once-only notifications. | [`Schedule.tsx`](../../frontend/src/pages/Schedule.tsx); [`routes.ts`](../../backend/src/routes.ts#L530-L564) |
+| US11 | Patient or Doctor | Cancel/reschedule | Change permitted future bookings safely. | Transactional change with cancellation actor/reason and affected-party notices. | [`PatientAppointments.tsx`](../../frontend/src/pages/PatientAppointments.tsx); [`routes.ts`](../../backend/src/routes.ts#L566-L618) |
+| US12 | Patient or Front Desk | Check in | Start an eligible visit and notify the doctor. | Ownership/role/time checks change Booked to Occupied and create/reuse receipt. | [`FrontDeskPage.tsx`](../../frontend/src/pages/FrontDeskPage.tsx); [`routes.ts`](../../backend/src/routes.ts#L620-L692) |
+| US13 | Front Desk | Register a walk-in | Handle an unplanned patient at an eligible slot. | IIN lookup/new registration and running/near-term slot assignment rules. | [`FrontDeskPage.tsx`](../../frontend/src/pages/FrontDeskPage.tsx); [`routes.ts`](../../backend/src/routes.ts#L765-L795) |
+| US14 | Patient / operational workflow | Release unattended bookings | Restore usable capacity after the waiting cutoff. | Worker releases unchecked Booked visits after 10 minutes and records missed history. | [`appointmentLifecycle.ts`](../../backend/src/appointmentLifecycle.ts#L10-L45); [`routes.ts`](../../backend/src/routes.ts#L772-L795) |
+| US15 | Patient or Front Desk | Obtain a receipt | Preserve visit proof and enable PDF/email recovery. | One receipt view/PDF and recovery endpoint; no repeated check-in. | [`ReceiptView.tsx`](../../frontend/src/components/ReceiptView.tsx); [`receiptDelivery.ts`](../../backend/src/receiptDelivery.ts) |
+| US16 | Doctor | Write/correct visit notes | Document a checked-in visit accurately. | Treating-doctor edits until 24 hours after visit end; Edited indicator; no deletion/backdating. | [`DoctorVisitPage.tsx`](../../frontend/src/pages/DoctorVisitPage.tsx); [`medicalHistory.ts`](../../backend/src/medicalHistory.ts#L118-L155) |
+| US17 | Doctor or Patient | Categorize/filter records | Find permitted clinical information. | Exactly one supported category and permitted category/count/filter views. | [`MedicalHistory.tsx`](../../frontend/src/components/MedicalHistory.tsx); [`medicalHistory.ts`](../../backend/src/medicalHistory.ts#L65-L110) |
+| US18 | Patient | View own history | Follow treatment while preventing unauthorized disclosure. | Own history list/detail/export and denied-access handling. | [`MedicalHistory.tsx`](../../frontend/src/components/MedicalHistory.tsx); [`medicalHistory.ts`](../../backend/src/medicalHistory.ts#L65-L116) |
+| US19 | Doctor | Review this and earlier visits | Understand treatment progression without mixing records. | Separate This visit and Earlier visits under treating-doctor authorization. | [`DoctorVisitPage.tsx`](../../frontend/src/pages/DoctorVisitPage.tsx); [`DoctorVisitsPage.tsx`](../../frontend/src/pages/DoctorVisitsPage.tsx) |
+| US20 | Patient or Doctor | View chronological history | Follow care sequence and preserve integrity. | Visit chronology and stable note tie-break; database guards protect timestamps/sequence/deletion. | [`MedicalHistory.tsx`](../../frontend/src/components/MedicalHistory.tsx); [chronology guard migration](../../backend/prisma/migrations/20261106120000_sprint56_database_guards/migration.sql) |
+| US21 | Manager | Configure consultation prices | Apply an effective-dated fee. | Doctor/specialty/type scopes and non-negative effective-dated KZT rules. | [`ManagerPricingPage.tsx`](../../frontend/src/pages/ManagerPricingPage.tsx); [`routes.ts`](../../backend/src/routes.ts#L958-L1025) |
+| US22 | Manager | Manage treatment catalog/prices | Offer scoped clinic services with controlled versions. | Versioned treatment rules and active/inactive availability; no Parking service/rate. | [`ManagerPricingPage.tsx`](../../frontend/src/pages/ManagerPricingPage.tsx); [`routes.ts`](../../backend/src/routes.ts#L971-L1010) |
+| US23 | Doctor | Record visit treatments | Document services and fixed charges. | Eligible treatment/positive quantity validation and fixed unit/line totals. | [`VisitTreatments.tsx`](../../frontend/src/components/VisitTreatments.tsx); [`routes.ts`](../../backend/src/routes.ts#L1104-L1129) |
+| US24 | Patient | Review itemized visit cost | Understand consultation/treatment totals. | Booking-time consultation plus treatment quantity × fixed unit price; no guessed total/Parking. | [`PatientAppointments.tsx`](../../frontend/src/pages/PatientAppointments.tsx); [`routes.ts`](../../backend/src/routes.ts#L1062-L1076) |
+| US25 | Patient | Receive visit reminders | Remember appointments without duplicates. | 24-hour, 2-hour and short-notice scheduling with deduplication/retry/cancellation. | [`appointmentLifecycle.ts`](../../backend/src/appointmentLifecycle.ts#L61-L85); [`NotificationBell.tsx`](../../frontend/src/components/NotificationBell.tsx) |
+| US26 | Manager | View clinic activity overview | Monitor operations without clinical content. | Business totals and today's/upcoming appointments with links to operational lists. | [`AdminDashboard.tsx`](../../frontend/src/pages/AdminDashboard.tsx); [`routes.ts`](../../backend/src/routes.ts#L870-L900) |
+| US27 | Manager | Find/filter appointments | Locate operational visits quickly. | Date/doctor/status filters and operational appointment details. | [`AdminAppointmentsPage.tsx`](../../frontend/src/pages/AdminAppointmentsPage.tsx); [`routes.ts`](../../backend/src/routes.ts#L940-L958) |
+| US28 | Manager | Search Patient/Doctor directory | Support operations with permitted directory data. | Patient/doctor search and actual doctor verification state. | [`AdminUsersPage.tsx`](../../frontend/src/pages/AdminUsersPage.tsx); [`AdminDoctorsPage.tsx`](../../frontend/src/pages/AdminDoctorsPage.tsx); [`routes.ts`](../../backend/src/routes.ts#L870-L930) |
+| US29 | Manager | Manage specialties/reference locations | Keep service/location assignments accurate. | Specialty/city/location hierarchy, active choices and audit history. | [`ReferenceLocations.tsx`](../../frontend/src/components/ReferenceLocations.tsx); [`routes.ts`](../../backend/src/routes.ts#L1146-L1224) |
+| US30 | Manager | View visits/workload statistics | Plan resources using defined operational measures. | Period/grouping, Asia/Almaty boundaries and visit/no-show/workload aggregates. | [`AdminOperationsPage.tsx`](../../frontend/src/pages/AdminOperationsPage.tsx); [`adminOperations.ts`](../../backend/src/adminOperations.ts) |
 
-| Story | Behavior visible in source | Key source files |
-|---|---|---|
-| US01 — Register | Registration validates input, creates a patient account, and triggers confirmation/notification handling. | `frontend/src/pages/AuthPages.tsx`; `backend/src/routes.ts` L39 |
-| US02 — Sign in and recover | Auth routes issue sessions; frontend and backend role guards protect routes/actions. | `frontend/src/components/RouteGuards.tsx`; `backend/src/auth.ts`; `backend/src/middleware.ts` |
-| US03 — Profile | `/profile` is authenticated; profile update accepts only schema-approved changes and masks IIN. | `frontend/src/pages/ProfilePage.tsx`; `backend/src/routes.ts` L125 |
-| US06 — Search doctors | Server excludes unapproved doctors, inactive categories, and ineligible offices; optional text/specialty/city/office/availability/time-of-day filters. | `frontend/src/pages/Search.tsx`; `backend/src/routes.ts` L219 |
-| US10 — Book a slot | Server conditionally claims a free future slot and stores booking-time price/place snapshot; conflicting requests return 409. | `frontend/src/pages/Schedule.tsx`; `backend/src/routes.ts` L530; `backend/src/bookingSnapshot.ts` |
-| US11 — Cancel or reschedule | Cancellation records a snapshot; rescheduling claims a replacement and releases the original in one transaction. | `frontend/src/pages/PatientAppointments.tsx`; `backend/src/routes.ts` L566 |
-| US12 — Check in and receipt | Check-in checks role/ownership and time constraints, updates slot state, creates one receipt. | `frontend/src/pages/PatientAppointments.tsx`; `backend/src/routes.ts` L620 |
-| US15 — View/download receipt | Receipt view, PDF download, and retry-email endpoint use the saved receipt without repeating check-in. | `frontend/src/components/ReceiptView.tsx`; `frontend/src/lib/receiptPdf.ts`; `backend/src/receiptDelivery.ts` |
-| US17 — Read medical history | History uses supported categories, query filters, counts, and pagination; responses follow the access policy. | `frontend/src/components/MedicalHistory.tsx`; `backend/src/medicalHistory.ts` L65 |
-| US18 — History privacy | List, detail, and export enforce patient/doctor policy; denied access is audited without clinical content. | `backend/src/medicalHistoryPolicy.ts`; `backend/src/medicalHistory.ts` L65 |
-| US19 — Current vs earlier visits | Doctor visit and history views separate visit-linked/current content from earlier entries. | `frontend/src/pages/DoctorVisitPage.tsx`; `frontend/src/components/MedicalHistory.tsx` |
-| US24 — Visit cost | Cost endpoint combines saved consultation charge and treatment lines; distinguishes zero from unavailable; no Parking estimate. | `frontend/src/pages/PatientAppointments.tsx` L60; `backend/src/routes.ts` L1062 |
-| US25 — Reminders | Worker queues reminder windows, deduplicates by booking version/window, and cancels obsolete reminders. | `backend/src/appointmentLifecycle.ts` L61; `frontend/src/components/NotificationBell.tsx` |
 
-### Doctor
+### Optional extra AI Assistant
 
-| Story | Behavior visible in source | Key source files |
-|---|---|---|
-| US04 — Register with qualification | Registration accepts PDF/JPG/PNG up to 5 MB, creates a Pending application, protects document retrieval. | `frontend/src/pages/DoctorRegistrationPage.tsx`; `backend/src/doctorApplications.ts` L12 |
-| US07 — Practice address | Address can be saved via directory hierarchy or custom; booked visit places are snapshotted and not rewritten. | `frontend/src/pages/DoctorPracticePage.tsx`; `backend/src/routes.ts` L369; `backend/src/bookingSnapshot.ts` |
-| US08 — Manage availability | Doctor schedule endpoints create 30-minute slots; deletion is limited to qualifying free future slots. | `frontend/src/pages/DoctorSchedulePage.tsx`; `backend/src/routes.ts` L455 |
-| US09 — View schedule by role | Separate schedule views expose slot states and role-dependent details. | `frontend/src/pages/DoctorDashboard.tsx`; `backend/src/routes.ts` L480 |
-| US16 — Write clinical notes | Medical-history routes derive doctor/patient/visit relationship and allow writing/editing only for qualifying occupied visits within 24 hours of visit end. | `frontend/src/pages/DoctorVisitPage.tsx`; `backend/src/medicalHistory.ts` L118 |
-| US20 — Chronology and integrity | Database triggers preserve entry sequence and timestamps; application orders by clinical event time. | `backend/src/medicalHistory.ts`; migration `20261106120000_sprint56_database_guards`; `backend/prisma/schema.prisma` L241 |
-| US23 — Add treatments | Treatment endpoint validates visit eligibility and quantity; stores unit/line amounts within the visit edit window. | `frontend/src/components/VisitTreatments.tsx`; `backend/src/routes.ts` L1104 |
+EX01 is outside the 30 core stories. The designated Sheet describes Registered-user guidance; the current implementation is Patient-only and requires configured Groq access. A booking proposal still requires the patient's confirmation. This scope difference remains explicit.
 
-### Manager
+### Scope
 
-| Story | Behavior visible in source | Key source files |
-|---|---|---|
-| US05 — Review doctor applications | Manager decisions use application version and Pending state checks; rejection requires a reason; applicant is notified. | `frontend/src/pages/AdminDoctorsPage.tsx`; `backend/src/doctorApplications.ts` L78 |
-| US21 — Consultation prices | Manager pricing API stores effective-dated visit rules and audits changes. | `frontend/src/pages/ManagerPricingPage.tsx`; `backend/src/routes.ts` L979; `backend/src/pricing.ts` |
-| US22 — Treatment catalog | Treatment rules can be versioned/deactivated; Parking is not accepted by current Manager pricing input. | `frontend/src/pages/ManagerPricingPage.tsx`; `backend/src/routes.ts` L971 |
-| US26 — Business dashboard | Manager route exposes dashboard/metrics data without clinical note content. | `frontend/src/pages/AdminDashboard.tsx`; `backend/src/routes.ts` L870 |
-| US27 — Filter appointments | API filters appointments by date, Doctor, and status; returns place/identifiers without medical note body. | `frontend/src/pages/AdminAppointmentsPage.tsx`; `backend/src/routes.ts` L941 |
-| US28 — Directory | Manager endpoints return patient/doctor directory data and actual verification status. | `frontend/src/pages/AdminUsersPage.tsx`; `frontend/src/pages/AdminDoctorsPage.tsx`; `backend/src/routes.ts` L870 |
-| US29 — Reference data | Manager APIs manage categories and hierarchical locations; validate parents/active states; audit changes. | `frontend/src/components/ReferenceLocations.tsx`; `backend/src/routes.ts` L1146 |
-| US30 — Statistics | Statistics endpoint validates dates/period and returns aggregates. | `frontend/src/pages/AdminOperationsPage.tsx`; `backend/src/adminOperations.ts` |
-
-### Front Desk
-
-| Story | Behavior visible in source | Key source files |
-|---|---|---|
-| US09 — View schedule by role | Front Desk sees slot states and patient details for owned records within role-authorized endpoints. | `frontend/src/pages/FrontDeskPage.tsx`; `backend/src/routes.ts` L694 |
-| US12 — Check in | Front Desk can check in patients within the configured time window; role and ownership rules apply. | `frontend/src/pages/FrontDeskPage.tsx`; `backend/src/routes.ts` L620 |
-| US13 — Walk-in registration | Front Desk looks up a patient by IIN, registers/reuses patient data, selects a free slot, and assigns booked/occupied state. | `frontend/src/pages/FrontDeskPage.tsx`; `backend/src/routes.ts` L765; `backend/src/visitTime.ts` |
-| US14 — No-show release and slot reuse | The lifecycle worker releases overdue unchecked bookings; Front Desk can claim eligible available slots. | `backend/src/appointmentLifecycle.ts` L10; `backend/src/routes.ts` L772 |
-
-### Optional extra: AI Assistant
-
-Outside the 30 core stories. The Sheet defines EX01 for a **Registered user** and status **In progress**. The current assistant endpoint is Patient-only and uses Groq when configured to guide or propose a booking; it does not book autonomously. Live-provider acceptance is not established. Source: `backend/src/assistant.ts`.
-
-### Scope conflict: Parking
-
-The designated Sheet explicitly excludes parking services/rates from US22 and parking charges/estimates from US24. The older 34-ID candidate remains a historical conflicting source. Current Manager pricing and patient cost flows are consistent with the designated scope; the legacy schema/calculator retains Parking code as maintenance residue.
-
----
+US22 and US24 exclude Parking. Legacy parking schema/calculator code is retained only as maintenance residue and is not part of the demonstrated patient cost or Manager pricing workflow.
 
 ## 3. System Architecture
 
@@ -303,7 +284,11 @@ Rescheduling conditionally takes a future free slot, frees the old booking, and 
 
 `server.ts` registers exactly three recurring workers via the `every()` helper: `releaseUnattendedSlots`, `sendUpcomingReminders`, and `retryPendingEmails`. Default intervals are 60 seconds. No-show release uses a 10-minute grace period; reminder windows default to 24 and 2 hours before the visit.
 
-`POST /api/internal/jobs` checks a bearer `JOBS_SECRET` and invokes those three jobs only. `runAndStoreIntegrity` and `runDailyIntegrityIfDue` exist in `adminOperations.ts` but no runtime caller was found in the inspected source; integrity checking is not an active scheduled worker. `clock.ts` defines `installAppClock` but no caller installs it; `/api/time` returns `enabled:false`.
+`POST /api/internal/jobs` checks a bearer `JOBS_SECRET` and invokes those three jobs only. `runAndStoreIntegrity` and `runDailyIntegrityIfDue` exist in `adminOperations.ts` but no runtime caller was found in the inspected source; integrity checking is not an active scheduled worker.
+
+Manager platform-time controls were restored in commit `ef77c13bf1f723a42e4a9faf29fe408dd32e2258` (2026-12-08). `backend/src/server.ts` calls `installAppClock()` at startup, so business rules use process-local shifted time by default unless `TIME_CONTROL=off`. The Manager route `/api/manager/time` changes the offset or exact time, immediately runs missed-visit/reminder/email work, and returns uncached clock state. `GET /api/time` now reports `now`, `realNow`, `offsetMs`, `offsetMinutes`, and `enabled`.
+
+The offset is process-local and resets on restart/redeploy; independent API instances do not share it. Authentication, password-reset validity/cooldowns and request limits continue to use real time. Resetting time does not undo already recorded bookings, reminders, deliveries or medical records. The current controls and limitations are documented in `docs/manager-time-control.md`.
 
 ### 3.6 Deployment configuration (source-verified, not production-verified)
 
@@ -311,9 +296,11 @@ The Docker Compose stack (`docker-compose.yml`) defines separate `postgres` (Pos
 
 The Vite development server proxies `/api` to `localhost:4000`. The build also copies `index.html` to `404.html` as a static-host deep-link fallback. The frontend Nginx configuration (Docker only) proxies `/api/` to `http://backend:4000/api/`.
 
-**Documented hosted URLs (not contacted during this inspection):**
-- Frontend: `https://happypatient-f.onrender.com`
-- API: `https://happypatient.onrender.com/api`
+**Application endpoints:**
+- Frontend: [HappyPatient](https://happypatient-f.onrender.com)
+- API: [HappyPatient API](https://happypatient.onrender.com/api)
+
+The local source/test evidence does not certify the deployed build, scheduler or external inbox delivery.
 
 Sleeping Render instances pause process timers; an external scheduler calling `POST /api/internal/jobs` is a supported but unverified operational integration.
 
@@ -326,6 +313,8 @@ Sleeping Render instances pause process timers; an external scheduler calling `P
 The schema is at `backend/prisma/schema.prisma` (commit `1027739`). The source contains **19 Prisma models, 7 enums, and 25 migration.sql files**. Whether all 25 migrations have been applied to any particular database was not verified during this inspection.
 
 ### 4.2 Entity-relationship diagram
+
+The publication view starts with eight core models and selected declared relationships at a readable scale. Five domain panels then show the detailed model structure. The full 19-model, 31-relation ER source remains in [the complete data model](architecture/04-data-model.mmd); scalar snapshot identifiers do not become invented foreign keys. The core view is generated by the retained diagram builder in export/generate-core-er.py.
 
 ```mermaid
 erDiagram
@@ -614,9 +603,19 @@ Completed visits are represented by `OCCUPIED` slots past their `endAt` time. Th
 
 **PricingRule versioning.** The `versionOfId` self-reference links a new rule to the rule it supersedes. The Manager can deactivate a rule and create a replacement; both are retained for audit.
 
-**Database chronology guard.** Migration `20261106120000_sprint56_database_guards` installs a PostgreSQL trigger on `MedicalEntry` that rejects DELETE operations, assigns `patientSequence` using an advisory lock, sets `createdAt` from an application clock or UTC, and prevents updates to `patientId`, `patientSequence`, or `createdAt`. When a visit is linked, patient/doctor ownership must agree and creation time cannot precede the visit.
+**Database chronology guard.** The chronology function is revised by migration `20261106120000_sprint56_database_guards`; sequence allocation and the enhanced guard are implemented by `20261107120000_sprint56_integrity_sequence`. The latter assigns `patientSequence` using a per-patient advisory lock, sets `createdAt` from an application clock or UTC, rejects DELETE, and prevents updates to `patientId`, `patientSequence` or `createdAt`. When a visit is linked, patient/doctor ownership must agree and creation time cannot precede the visit.
 
 ---
+
+### 4.5 Database checks and migration safeguards
+
+| Guard | Recorded database rule |
+|---|---|
+| VisitTreatment amount | amountKzt is non-negative; added by migration 20261114130000_visit_treatments |
+| VisitTreatment quantity | quantity is between 1 and 30; migration 20261205090000_manager_onboarding |
+| Qualification size | DoctorApplication.documentSize is between 1 and 5,242,880 bytes; migration 20261205090000_manager_onboarding |
+
+These database guards complement API validation. The 25-migration acceptance baseline used a disposable PostgreSQL 18.6 cluster, not a claim about every hosted database.
 
 ## 5. UI Design
 
@@ -628,7 +627,7 @@ The project owner has reviewed the [Happy Patient D Figma design](https://www.fi
 
 The codebase's shared components and page-level layouts complement the design. Browser records show examples of reusable responsive patterns: Patient search filters/results, a shared booking flow/confirmation, Doctor Profile tabs/address editor, Manager appointment filters/table, and Front Desk specialty search. The sticky `.hp-topbar` is 74 px in the inspected build; the booking confirmation makes the assistant static to avoid covering confirmation actions. See the [Figma design note](ui-evidence/05-figma-design.md) and [canonical screen/task map](ui-evidence/05-figma-task-map.csv).
 
-Figma appearance, implemented UI and observed browser behavior are different evidence classes. Browser captures below came from a local Vite application with intercepted synthetic API responses. They are evidence of the rendered implementation in those test states, not proof of Figma contents, backend persistence or human usability.
+Figma appearance, implemented UI, automated browser behavior and human usability evidence are distinct evidence classes. Browser captures below came from a local Vite application with intercepted synthetic API responses. They are evidence of the rendered implementation in those test states, not proof of Figma contents or backend persistence. The separately conducted human usability sessions are summarized in §5.4.
 
 ### 5.2 Screen inventory and task map
 
@@ -716,18 +715,21 @@ The following are retained **implemented-interface browser screenshots**, not Fi
 | Dropdown open | 1366×768 | ![Front Desk dropdown](ui-evidence/screenshots/front-desk-specialty-open-1366x768.png) |
 | Filtered (Pediatrics) | 1366×768 | ![Front Desk filtered](ui-evidence/screenshots/front-desk-specialty-filtered-1366x768.png) |
 
-### 5.4 Proposed usability protocol
+### 5.4 Human usability study
 
-**Human usability testing has not been conducted.** The project owner has reviewed and confirmed the completed Figma design, including its interface and components. Design completion does not substitute for participant-based usability research. The protocol below is a proposal only; it has not been executed and must not be represented as completed evidence.
+**Session recording:** [P1 usability test video](https://youtu.be/oUaJFfbs3Ao).
 
-| Element | Proposal |
-|---|---|
-| **Participants** | A small group of participants with varying technical backgrounds, including at least some with patient-role and doctor-role use cases. The number and recruitment criteria should be agreed with the supervisor before recruitment begins. |
-| **Tasks** | (1) Register and find a doctor by specialty. (2) Book an appointment and view the confirmation. (3) Cancel or reschedule a booking. (4) As a Doctor, update the practice address and check that the change appears in search results. (5) As a Doctor, add a clinical note to a checked-in visit. |
-| **Method** | Moderated think-aloud sessions with screen recording; each task is timed and pass/fail is recorded. |
-| **Measures** | Task completion rate, time-on-task, error count per task, and a post-session usability scale (e.g., SUS). |
-| **Environment** | Hosted staging environment with synthetic data; no real patient data is used. |
-| **Known issues to monitor** | UI-DEF-01 (error feedback obscured on mobile practice address save), UI-DEF-02 (Manager appointments toolbar overflow), UI-DEF-04 (sort control truncation and assistant launcher overlap), UI-DEF-05 (Edit Profile button on non-personal tabs). |
+One participant, **P1**, performed tasks in the Patient, Doctor, Manager and Front Desk roles during a moderated, video-recorded usability session. The project owner confirmed that the three tasks below needed assistance and the remaining performed tasks were completed independently. The team reported task-completion times ranging approximately from 5 to 20 seconds. This is a reported range, not an average or measured time for every task.
+
+| Finding | Recorded outcome | Impact | Proposed improvement |
+|---|---|---|---|
+| Manager changes a doctor's practice location | **Assisted completion**; the moderator provided assistance | Manager location-discovery or action selection was not independent | Make the assignment entry point more visible; use consistent location/action labels; provide city → clinic → floor → office guidance |
+| Finding/viewing the visit price | **Assisted completion**; participant was initially confused and received assistance; role not specified | Price discovery/comprehension was unclear; exact consultation, receipt or itemized-cost context is unknown | Use explicit “Visit price” or “Itemized visit cost” labels, contextual explanations and a nearby return/action path; proposals require implementation and retesting |
+| Finding the Manager pricing section | **Assisted completion**; the moderator provided assistance | The Manager pricing entry point was difficult to discover | Strengthen sidebar/context labels and add a direct, consistently named navigation/action path |
+
+The Manager doctor-location task is distinct from **US07**, which concerns the Doctor changing the Doctor's own practice address. No conclusion is drawn that the Doctor address editor was independently tested or that it is resolved. The visit-price participant's role was not specified, so the finding is not assigned as confirmed coverage of US21, US23 or US24. The Manager pricing-section finding supports only navigation/discovery relevance to US21–US22, not independent completion of those stories.
+
+P1 represents one participant using four roles, not four independent user samples. Prior experience and demographic profile, individual task times, exact assistance wording and quotations were not logged. The team reported independent completion of the remaining performed tasks; no failure was reported. No percentage or mean is calculated because a task-by-task denominator was not supplied. The role workflows were exercised, but an exact completed US01–US30 task log is not available. It is not documented as a rerun of the historical BA-05 or BA-08 browser scenarios, and the proposed improvements have not been implemented or retested by the study.
 
 ### 5.5 Browser acceptance results
 
@@ -761,15 +763,15 @@ The existing browser acceptance record ran 9 scenarios (BA-01 through BA-09) acr
 
 ## 6. Development
 
-### 6.1 Inspection metadata
+### 6.1 Development revisions
 
-| Field | Value |
+| Revision | Purpose |
 |---|---|
-| Inspection date | 2026-12-07 (Asia/Almaty) |
-| Branch | `sprint4-6-and-cleanup` |
-| HEAD commit | `1027739402ceb9d98d85d2c0a23445e6a52f7899` |
+| `1027739`, 7 December | Application/source and full PostgreSQL validation baseline |
+| `d086815`, 8 December | IIN accepts exactly twelve ASCII digits; uniqueness retained |
+| `ef77c13`, 8 December | Manager time control restored; authentication/reset expiry use real time |
 
-Five files were staged but not committed: `.claude/launch.json`, `submissions/HANDOFF.md`, `submissions/demo-script-sprint5-6.md`, `submissions/user-stories.tsv`, and `submissions/user-stories.xlsx`. No tracked files had unstaged changes.
+The documentation is prepared on `chore/final-exam-cleanup`. The three revision identifiers above describe source/test evidence rather than claiming the working tree is a clean release. The six reported UI fixes are being verified separately and are not certified by this report.
 
 ### 6.2 Technology stack
 
@@ -815,17 +817,30 @@ The booking handler calls `bookingSnapshot()` to capture the consultation price 
 
 ```typescript
 // backend/src/bookingSnapshot.ts (simplified)
-export async function bookingSnapshot(doctor, type, at = new Date(), db = prisma) {
-  const rule = resolvePricingRule(await db.pricingRule.findMany({...}), 'visit', at, ...);
-  return { bookedAt: at, consultationPriceKzt: ..., place: placeSnapshot(doctor) };
+export async function bookingSnapshot(
+  doctor, type, at = new Date(), db = prisma
+) {
+  const rules = await db.pricingRule.findMany({...});
+  const rule = resolvePricingRule(rules, 'visit', at, ...);
+  return {
+    bookedAt: at, consultationPriceKzt: ...,
+    place: placeSnapshot(doctor)
+  };
 }
 
 // backend/src/routes.ts (simplified)
 const booked = await prisma.scheduleSlot.updateMany({
-  where: { id: slotId, status: SlotStatus.FREE, startAt: { gt: new Date() } },
+  where: {
+    id: slotId, status: SlotStatus.FREE,
+    startAt: { gt: new Date() }
+  },
   data: { status: SlotStatus.BOOKED, patientId: req.user!.id, ...snapshot },
 });
-if (booked.count === 0) return res.status(409).json({ error: 'This slot is no longer available.' });
+if (booked.count === 0) {
+  return res.status(409).json({
+    error: 'This slot is no longer available.'
+  });
+}
 ```
 
 **Versioned concurrency on application review (source: `backend/src/doctorApplications.ts` L78)**
@@ -845,7 +860,9 @@ Patients access only their own records. Doctors may access a patient's history o
 ```typescript
 const specificity = (r) => {
   const parts = typeParts(r.consultationType).length;
-  return (parts ? 100 : 0) + (r.doctorId ? 30 : r.categoryId ? 20 : r.officeId ? 10 : 0) + parts;
+  const scope = r.doctorId ? 30
+    : r.categoryId ? 20 : r.officeId ? 10 : 0;
+  return (parts ? 100 : 0) + scope + parts;
 };
 ```
 
@@ -870,7 +887,9 @@ npm install
 #    The application loads the root .env automatically via config.ts, but
 #    the Prisma CLI runs with CWD=backend/ and reads backend/.env, which
 #    does not exist. Export DATABASE_URL in the shell before steps 5-6:
-#      export DATABASE_URL='postgresql://happypatient:happypatient@localhost:5433/happypatient?schema=public'
+# Example for the default local Compose database:
+export DATABASE_URL='postgresql://happypatient:happypatient@'\
+'localhost:5433/happypatient?schema=public'
 #    Replace the value with the one you set in .env.
 
 # 5. Generate the Prisma client.
@@ -888,6 +907,8 @@ npm run dev
 ```
 
 The seed refuses databases that contain visits, medical records, or doctor applications. Never run it against a production or QA database.
+
+To enable the classroom/Manager platform-time control, leave `TIME_CONTROL` unset or set it to `on`; set `TIME_CONTROL=off` to disable changes. The offset is process-local and resets on API restart. JWT/authentication, password-reset validity and request limits continue to use real time. Business-time controls are available at `/manager/time`; see `docs/manager-time-control.md`.
 
 ### 6.5 Environment variables
 
@@ -915,8 +936,9 @@ The seed refuses databases that contain visits, medical records, or doctor appli
 | `GROQ_API_KEY` | Assistant returns HTTP 503 when absent; rest of the app unaffected |
 | `GROQ_MODEL` | Defaults to `openai/gpt-oss-120b` |
 | `GROQ_FALLBACK_MODEL` | Defaults to `openai/gpt-oss-20b` |
-| `ASSISTANT_DAILY_LIMIT` | Defaults to `40`; enforced by the per-patient daily rate-limiter in `assistant.ts` **before** the missing-key check; has no effect when `GROQ_API_KEY` is absent |
+| `ASSISTANT_DAILY_LIMIT` | Defaults to `40`; enforced by the per-patient daily rate-limiter in `assistant.ts` **before** the missing-key check; can consume allowance even without `GROQ_API_KEY`, because it precedes the missing-key response |
 | `JOBS_SECRET` | External scheduler cannot authenticate when absent; in-process timers still run |
+| `TIME_CONTROL` | Unset or `on` enables process-local Manager platform-time controls; `off` disables changes and reports real time |
 | `FRONTEND_URL` | Used in email links **and** as the CORS `origin` (`cors({ origin: config.FRONTEND_URL ?? false })`); with no value, CORS blocks cross-origin API requests |
 | `VITE_API_URL` | Read at Vite build time; falls back to Vite dev proxy (`/api`) |
 
@@ -930,7 +952,17 @@ The seed refuses databases that contain visits, medical records, or doctor appli
 | `INTEGRITY_INTERVAL_MS` | `86400000` | Declared in `config.ts`; read by `runDailyIntegrityIfDue` in `adminOperations.ts`, but **no runtime caller** was found in `server.ts` or `routes.ts`. Not an active scheduled worker. |
 | `SPRINT4_DATABASE_URL` | — | Disposable database for PostgreSQL acceptance tests; never point at the application database |
 
-### 6.6 Verification commands (not run during this inspection)
+### 6.6 Hosted services and presentation
+
+- **Application:** [HappyPatient](https://happypatient-f.onrender.com).
+- **API:** [HappyPatient backend](https://happypatient.onrender.com/api).
+- **Supabase project endpoint:** [Open the supplied Supabase project URL](https://ybgdrmbtkabymbhczqhc.supabase.co). This HTTPS service endpoint identifies the Supabase project; it is not a PostgreSQL connection string or a public database-administration page. Local setup still requires a separately configured `DATABASE_URL`.
+- **Project presentation:** [Watch the system demonstration and project presentation](https://youtu.be/XwNhVQFMreU).
+- **Human usability recording:** [Watch the P1 moderated session](https://youtu.be/oUaJFfbs3Ao); findings and assistance are described in section 5.4.
+
+The service and video links are provided by the project team. Database credentials and connection strings are not included in the submission.
+
+### 6.7 Verification commands (not run during this inspection)
 
 ```sh
 npm run typecheck
@@ -938,8 +970,9 @@ npm run build
 npm test   # unit tests only without SPRINT4_DATABASE_URL
 
 # Full acceptance run with a disposable QA database:
-DATABASE_URL="$QA_DATABASE_URL" SPRINT4_DATABASE_URL="$QA_DATABASE_URL" \
-  RESEND_API_KEY= GROQ_API_KEY= npm test
+DATABASE_URL="$QA_DATABASE_URL" \
+SPRINT4_DATABASE_URL="$QA_DATABASE_URL" \
+RESEND_API_KEY= GROQ_API_KEY= npm test
 ```
 
 ---
@@ -954,9 +987,9 @@ DATABASE_URL="$QA_DATABASE_URL" SPRINT4_DATABASE_URL="$QA_DATABASE_URL" \
 | Backend unit/API tests | 18 test files | Vitest + Supertest | Includes mocked email/AI |
 | PostgreSQL acceptance tests | `completion.integration.test.ts`, `sprint4.integration.test.ts` | Vitest | Opt-in via `SPRINT4_DATABASE_URL`; skip automatically without it |
 
-### 7.2 Current validated baseline
+### 7.2 Dated validation baseline
 
-The following results were recorded on 2026-12-07 at the current HEAD. Full evidence is in [`testing/07-current-validation.md`](testing/07-current-validation.md) and its logs.
+The following results were recorded on 7 December 2026 at commit `1027739`. They are not a rerun of the later IIN, Manager clock or six-fix revisions. Full evidence is in [`testing/07-current-validation.md`](testing/07-current-validation.md) and its logs.
 
 | Check | Result |
 |---|---|
@@ -970,13 +1003,17 @@ The following results were recorded on 2026-12-07 at the current HEAD. Full evid
 | **Backend production build** | Passed |
 | **Migrations applied** | All 25, to a fresh disposable local PostgreSQL 18.6 database |
 
+**Later working-tree report.** The project owner reported a later local run of **162 frontend tests passed** and **259 backend tests passed**, with **20 database-dependent tests skipped**; both typechecks and both production builds passed. This report states that the run included a pre-existing uncommitted doctor-directory test. It is not attributed to a clean commit and no database-backed rerun or live database access was performed for this documentation update.
+
+**IIN implementation (commit `d08681525919c1a3aaa336db2e3d3beaee5b1e03`).** IIN validation now accepts exactly 12 ASCII digits. Checksum and date-based validity rules were removed; database uniqueness remains enforced. This implementation change differs from any older checksum-based description in historical records.
+
 **Database environment.** Docker was unavailable. A temporary PostgreSQL 18.6 cluster was initialized at `/tmp/happypatient-pg-20261207-1735`, listening only on `127.0.0.1:55439`. Both `DATABASE_URL` and `SPRINT4_DATABASE_URL` were set to this cluster; prior database URL values were unset. All 25 migrations were applied; `prisma migrate status` reported schema up to date. The cluster was stopped and its directory removed after the run. No seed was run; no application, hosted, or production database was used. See [`testing/logs/01-database.log`](testing/logs/01-database.log) and [`testing/logs/02-test-results.log`](testing/logs/02-test-results.log).
 
 **Limitations of this baseline.** This run does not verify:
 - PostgreSQL 16 (the Docker Compose target); the disposable cluster used PostgreSQL 18.6.
 - Hosted or production deployment, scheduler configuration, or provider delivery.
 - Independent per-story acceptance coverage for all 30 stories. The suite title "30-story acceptance" is not proof that every US01–US30 story has its own independent acceptance test.
-- Human usability testing remains pending; the proposed protocol has not been executed.
+- Human usability sessions were conducted and are summarized in §5.4. The available report establishes three assisted completions and a 5–20-second task-time range, with independent completion of the other performed tasks reported by the team. It does not establish a complete per-story execution log.
 - A fresh doctor-profile read after save (see §7.5).
 
 ### 7.3 Historical test counts
@@ -987,11 +1024,11 @@ The following counts are from prior project documents at different commits. They
 |---|---|---|---|---|
 | `docs/sprint4.md` | Earlier | 137 | 68 | Earlier baseline |
 | `docs/sprint56-status.md` | Earlier | 167 | 68 | Earlier baseline |
-| README (undated) | — | 268 | 108 | Conflicts with later reports |
+| Historical README snapshot | — | 268 | 108 | Conflicts with later reports |
 | 2026-12-05 completion report | `29dfc88` | 268 | 114 | Included 20 PostgreSQL acceptance tests; email mocked |
 | 2026-12-07 UI report | `1027739` | — | 143 | Frontend only; no backend rerun recorded |
 
-The README count (108) conflicted with the completion report (114) and the UI report (143). The validated baseline (151 frontend) supersedes all three for the current HEAD.
+The historical README count (108) conflicted with the completion report (114) and the UI report (143). The current README already states 151 frontend tests. The validated baseline (151 frontend) supersedes those earlier counts for the `1027739` baseline.
 
 ### 7.4 Acceptance testing approach
 
@@ -1006,7 +1043,7 @@ The validated run confirmed two relevant cases:
 - `completion.integration.test.ts` saves a custom practice address and reads it back through the public doctor-search endpoint, verifying the street address in the search result. *(Validated: search readback passed.)*
 - `completion.integration.test.ts` changes the doctor's practice after booking and asserts that the booked appointment retains its recorded office and charge. *(Validated: historical snapshot passed.)*
 
-The integration suite does **not** reload the doctor's profile through the profile endpoint after saving a practice address and assert that the returned data matches. Frontend tests in `DoctorPracticePage.test.tsx` mock both the fetch and the `updateLocation` call; they verify UI behavior, not database persistence. **A direct profile save-and-reload workflow against a real database is not established by this run.** This is the remaining gap that keeps R6 partial (see submission readiness).
+The integration suite does **not** reload the doctor's profile through the profile endpoint after saving a practice address and assert that the returned data matches. Frontend tests in `DoctorPracticePage.test.tsx` mock both the fetch and the `updateLocation` call; they verify UI behavior, not database persistence. **A direct profile save-and-reload workflow against a real database is not established by this run.** This narrow gap is retained in submission readiness and Maintenance Activity M3.
 
 ### 7.6 Browser acceptance (synthetic)
 
@@ -1016,10 +1053,437 @@ The integration suite does **not** reload the doctor's profile through the profi
 
 - Hosted/production persistence and deployment configuration are unverified.
 - Live email delivery was not tested against a real recipient; provider mocks were used throughout.
-- No human usability study has been conducted.
+- Human usability sessions were conducted, but P1's prior-experience profile, individual task records, exact assistance and a completed US01–US30 log are not available. The three confirmed findings and limitations are recorded in §5.4 and `testing/08-usability-study.md`.
 - PostgreSQL 16 (the Docker Compose target version) was not used; the disposable cluster ran PostgreSQL 18.6.
 
 ---
+
+### 7.8 Story testing and QA scenarios
+
+**Evidence baseline:** commit `1027739`, 7 December 2026. The recorded full run passed 151 frontend and 268 backend tests, including 20 real PostgreSQL cases. This matrix extracts actual test case names from that commit. It does not rerun tests or label every acceptance condition independently covered.
+
+**Reading the results:** each named case below belongs to a file that passed in the baseline run. QA Given/When/Then descriptions state the intended story scenario; the recorded result refers only to the listed automated assertions. End-to-end/manual replay of every complete scenario is not claimed. The P1 usability study is separate: all four role workflows were performed, three situations were assisted and the other performed tasks were independent; no per-story task log was supplied.
+
+#### US01
+
+**Given:** An unregistered patient with unique identifiers and valid account details.
+**When:** submit registration with consent.
+**Then:** one account is created; invalid or duplicate details produce a clear rejection.
+
+**Named test cases and purpose:**
+- **component:** [AuthPages.test.tsx: requires explicit consent before registering](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/frontend/src/pages/AuthPages.test.tsx#L20).
+- **unit/API:** [routes.test.ts: returns a confirmation notification after patient registration](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/routes.test.ts#L488).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun. IIN rules changed in d086815; checksum-era expectations are historical.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US02
+
+**Given:** An existing account and a correct or incorrect password.
+**When:** sign in, then exercise recovery and sign-out.
+**Then:** valid credentials grant only the account role; repeated incorrect attempts are limited; reset tokens are one-use.
+
+**Named test cases and purpose:**
+- **unit/API:** [auth.test.ts: hashes with scrypt, salts every hash and verifies only the right password](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/auth.test.ts#L16).
+- **unit/API:** [routes.test.ts: locks sign-in for an account after ten wrong passwords from one address](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/routes.test.ts#L1047).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US03
+
+**Given:** A signed-in user viewing their own profile.
+**When:** save a supported contact-detail change.
+**Then:** only permitted own-profile fields change and invalid/duplicate values are rejected.
+
+**Named test cases and purpose:**
+- **component:** [ProfilePage.test.tsx: saves editable contact details through the authenticated profile action](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/frontend/src/pages/ProfilePage.test.tsx#L56).
+- **unit/API:** [routes.test.ts: updates only the signed-in user name and phone fields](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/routes.test.ts#L270).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US04
+
+**Given:** A new doctor with a supported qualification file.
+**When:** submit the account and document.
+**Then:** the application is Pending, privately retrievable by authorized roles and not bookable.
+
+**Named test cases and purpose:**
+- **component:** [DoctorRegistrationPage.test.tsx: keeps password constraints when the password is visible](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/frontend/src/pages/DoctorRegistrationPage.test.tsx#L36).
+- **PostgreSQL integration:** [completion.integration.test.ts: registers one Pending doctor with a private qualification and authenticates it](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/completion.integration.test.ts#L24).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun. IIN rules changed in d086815; checksum-era expectations are historical.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US05
+
+**Given:** A Manager reviewing the current Pending application version.
+**When:** reject with a reason, then review a corrected resubmission.
+**Then:** the decision and reason persist; repeated or stale decisions do not duplicate effects.
+
+**Named test cases and purpose:**
+- **PostgreSQL integration:** [completion.integration.test.ts: persists required rejection feedback and prevents repeated decisions](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/completion.integration.test.ts#L43).
+- **PostgreSQL integration:** [completion.integration.test.ts: resubmits the corrected qualification and approves its current version once](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/completion.integration.test.ts#L50).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** The selected evidence is database integration, not a dedicated isolated Manager-review unit test.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US06
+
+**Given:** A directory with approved providers and active practices.
+**When:** combine specialty, partial-name and city filters.
+**Then:** only matching eligible doctors appear and an empty result is explained.
+
+**Named test cases and purpose:**
+- **component:** [DoctorSearch.test.tsx: applies supported drawer filters and removes them as chips](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/frontend/src/components/DoctorSearch.test.tsx#L228).
+- **unit/API:** [routes.test.ts: matches full doctor names, including the displayed doctor title](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/routes.test.ts#L432).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US07
+
+**Given:** A doctor with a saved practice address.
+**When:** open the editor, change a room or cancel, then save a supported custom address.
+**Then:** saved values prefill; cancel preserves them; a valid saved address is returned to patients.
+
+**Named test cases and purpose:**
+- **component:** [DoctorPracticePage.test.tsx: shows a saved hierarchical address before editing and Cancel restores it without saving](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/frontend/src/pages/DoctorPracticePage.test.tsx#L104).
+- **PostgreSQL integration:** [completion.integration.test.ts: saves a private practice only inside a supported city and shows it to patients](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/completion.integration.test.ts#L57).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US08
+
+**Given:** An approved doctor and future working hours.
+**When:** publish or remove eligible free availability.
+**Then:** contiguous 30-minute slots are produced without duplicate/started conflicts; booked times are preserved.
+
+**Named test cases and purpose:**
+- **unit/API:** [schedule.test.ts: treats entered times as clinic-local (Asia/Almaty, UTC+5) and creates contiguous 30-minute slots](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/schedule.test.ts#L5).
+- **PostgreSQL integration:** [completion.integration.test.ts: removes only unused free future availability and preserves booked times](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/completion.integration.test.ts#L62).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US09
+
+**Given:** A patient and the owning doctor viewing the same schedule.
+**When:** load role-specific slot details.
+**Then:** patients do not receive another patient's identity/reason; authorized staff receive relevant status details.
+
+**Named test cases and purpose:**
+- **unit/API:** [routes.test.ts: allows patients to view statuses without patient details](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/routes.test.ts#L558).
+- **component:** [DoctorSchedulePage.test.tsx: shows booked and free slots in one calendar and today's patient list](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/frontend/src/pages/DoctorSchedulePage.test.tsx#L24).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US10
+
+**Given:** A priced, free future slot and signed-in patient.
+**When:** submit competing booking requests.
+**Then:** only one request reserves the slot and its price/place; a competing request receives a conflict.
+
+**Named test cases and purpose:**
+- **unit/API:** [routes.test.ts: lets a patient book a free slot using their authenticated identity](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/routes.test.ts#L592).
+- **PostgreSQL integration:** [completion.integration.test.ts: rejects missing prices, then books a priced slot once under simultaneous requests](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/completion.integration.test.ts#L66).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US11
+
+**Given:** An eligible own future booking.
+**When:** cancel with a reason or reschedule to a free time of the same doctor.
+**Then:** history and notifications are retained; failed rescheduling preserves the original booking.
+
+**Named test cases and purpose:**
+- **unit/API:** [routes.test.ts: cancels a future booked appointment, frees the slot and records a notification](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/routes.test.ts#L140).
+- **PostgreSQL integration:** [completion.integration.test.ts: rolls back an unavailable reschedule and moves a valid booking without losing its original charge](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/completion.integration.test.ts#L82).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US12
+
+**Given:** An eligible Booked appointment within its arrival window.
+**When:** confirm arrival as the patient or Front Desk.
+**Then:** the appointment becomes Occupied; ownership and cutoff restrictions still apply.
+
+**Named test cases and purpose:**
+- **unit/API:** [routes.test.ts: lets a patient confirm their own arrival and blocks other patients](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/routes.test.ts#L117).
+- **PostgreSQL integration:** [completion.integration.test.ts: enforces the same 10-minute check-in and release cutoff and reuses a released running slot cleanly](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/completion.integration.test.ts#L88).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US13
+
+**Given:** Front Desk, a new or existing patient and an eligible free time.
+**When:** look up by IIN and register/book the selected time.
+**Then:** patient duplication is prevented; the appropriate Booked/Occupied state and reference are returned.
+
+**Named test cases and purpose:**
+- **unit/API:** [routes.test.ts: registers a new walk-in patient by IIN and names the doctor in the notification](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/routes.test.ts#L166).
+- **component:** [WalkInSlotPicker.test.tsx: lists doctors with free times and selects a doctor and time in one tap](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/frontend/src/components/WalkInSlotPicker.test.tsx#L27).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US14
+
+**Given:** An unchecked booking exactly at the ten-minute cutoff.
+**When:** run competing no-show release workers.
+**Then:** the booking is released once with missed history; occupied or already checked-in visits are preserved.
+
+**Named test cases and purpose:**
+- **unit/API:** [appointmentLifecycle.test.ts: releases at exactly 10:00 and audits the expired visit](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/appointmentLifecycle.test.ts#L24).
+- **PostgreSQL integration:** [sprint4.integration.test.ts: two real transactions expire the same booking only once, preserving occupied and checked-in slots](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/sprint4.integration.test.ts#L27).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US15
+
+**Given:** An authorized user and a checked-in visit.
+**When:** view, generate or retry receipt delivery.
+**Then:** one valid receipt/PDF uses persisted visit data; email failure does not undo check-in.
+
+**Named test cases and purpose:**
+- **unit/API:** [registrationReceipt.test.ts: is a valid PDF with actual data, Cyrillic names and Almaty check-in time](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/registrationReceipt.test.ts#L17).
+- **PostgreSQL integration:** [completion.integration.test.ts: creates one receipt for arrival and shows recoverable email state without undoing check-in](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/completion.integration.test.ts#L96).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US16
+
+**Given:** The treating doctor and an Occupied visit within the correction window.
+**When:** create or edit a clinical note.
+**Then:** the correct patient/visit is used; outside-window or unauthorized writes are refused.
+
+**Named test cases and purpose:**
+- **unit/API:** [medicalHistory.test.ts: only accepts notes until 24 hours after the visit ends](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/medicalHistory.test.ts#L24).
+- **unit/API:** [medicalHistory.test.ts: lets the author change category, title and text within the note window](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/medicalHistory.test.ts#L81).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US17
+
+**Given:** Permitted medical records in several categories.
+**When:** apply a category filter and retrieve categorized notes.
+**Then:** counts and records respect the patient/visit scope and supported category.
+
+**Named test cases and purpose:**
+- **unit/API:** [medicalHistory.test.ts: paginates, counts categories and lists specialties](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/medicalHistory.test.ts#L37).
+- **PostgreSQL integration:** [sprint4.integration.test.ts: creates and reads a real categorized note and keeps other patients out](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/sprint4.integration.test.ts#L83).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US18
+
+**Given:** Two patients and a treating doctor with records.
+**When:** request list, detail or export as each role.
+**Then:** only permitted records are returned and unauthorized individual access is denied.
+
+**Named test cases and purpose:**
+- **unit/API:** [medicalHistory.test.ts: policy-checks export and derives the patient from the authenticated session](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/medicalHistory.test.ts#L71).
+- **PostgreSQL integration:** [completion.integration.test.ts: protects individual clinical records across list/detail/export and preserves edited chronology](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/completion.integration.test.ts#L111).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US19
+
+**Given:** A treating doctor and current plus earlier visit records.
+**When:** switch between This visit and Earlier visits.
+**Then:** the scopes remain separate and switching does not move or create notes.
+
+**Named test cases and purpose:**
+- **unit/API:** [medicalHistory.test.ts: scopes the list and counts to one visit or to everything except it](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/medicalHistory.test.ts#L55).
+- **component:** [DoctorVisitPage.test.tsx: shows only this visit's notes and switches to earlier visits](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/frontend/src/pages/DoctorVisitPage.test.tsx#L44).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US20
+
+**Given:** Visit-linked notes with recorded dates and sequence.
+**When:** change sort order and attempt a chronology edit/delete.
+**Then:** display order follows clinical dates; database chronology guards reject prohibited changes.
+
+**Named test cases and purpose:**
+- **component:** [MedicalHistory.test.tsx: switches sort order and expands long notes](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/frontend/src/components/MedicalHistory.test.tsx#L19).
+- **PostgreSQL integration:** [sprint4.integration.test.ts: orders linked history by clinical visit time and the database rejects chronology edits/deletes](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/sprint4.integration.test.ts#L38).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US21
+
+**Given:** A Manager and effective-dated consultation rules.
+**When:** set a doctor/specialty/type fee and resolve competing rules.
+**Then:** the most specific effective rule applies; saved booking charges remain unchanged.
+
+**Named test cases and purpose:**
+- **unit/API:** [pricing.test.ts: uses most specific rule then latest effective date](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/pricing.test.ts#L3).
+- **component:** [AdminOperationsPage.test.tsx: saves a searched doctor and places the success message beside its price](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/frontend/src/pages/AdminOperationsPage.test.tsx#L18).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 needed assistance locating Manager Pricing; completion of every price-rule action is not separately logged.
+
+#### US22
+
+**Given:** A Manager and treatment catalog entry.
+**When:** enter service code/name/specialty or deactivate a rule.
+**Then:** the catalog preserves supported fields and versions; failed changes retain clear feedback.
+
+**Named test cases and purpose:**
+- **component:** [AdminOperationsPage.test.tsx: collects treatment name code and applicable specialty](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/frontend/src/pages/AdminOperationsPage.test.tsx#L12).
+- **component:** [AdminOperationsPage.test.tsx: keeps a failed deactivation and its error inside the same dialog](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/frontend/src/pages/AdminOperationsPage.test.tsx#L44).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 needed assistance locating Manager Pricing; completion of every price-rule action is not separately logged.
+
+#### US23
+
+**Given:** A treating doctor, eligible visit and priced treatment.
+**When:** add an allowed positive treatment quantity.
+**Then:** quantity and fixed unit/line amounts persist; later deactivation does not rewrite the charge.
+
+**Named test cases and purpose:**
+- **component:** [VisitTreatments.test.tsx: adds treatments from a searchable list with quantities, groups the doctor's specialty first, and removes them](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/frontend/src/components/VisitTreatments.test.tsx#L25).
+- **PostgreSQL integration:** [completion.integration.test.ts: records an exact positive treatment quantity and protects price totals after deactivation](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/completion.integration.test.ts#L104).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US24
+
+**Given:** A patient visit with consultation and treatment lines.
+**When:** open itemized visit costs.
+**Then:** the total uses saved charges and quantity; valid zero differs from missing price and Parking is excluded.
+
+**Named test cases and purpose:**
+- **unit/API:** [routes.test.ts: shows treatments as lines in the patient price breakdown and in the total](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/routes.test.ts#L1137).
+- **unit/API:** [pricing.test.ts: preserves a valid zero price and uses a fallback only when no rule exists and reports rule ids](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/pricing.test.ts#L3).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US25
+
+**Given:** An active future booking within a reminder window.
+**When:** run repeated or concurrent reminder workers.
+**Then:** the same booking/window is recorded once; obsolete or cancelled reminders are not delivered.
+
+**Named test cases and purpose:**
+- **unit/API:** [appointmentLifecycleReminder.test.ts: does not duplicate the same booking window on repeated job runs](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/appointmentLifecycleReminder.test.ts#L41).
+- **PostgreSQL integration:** [sprint4.integration.test.ts: sends a booking-window reminder once under concurrent database workers](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/sprint4.integration.test.ts#L53).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US26
+
+**Given:** A Manager opening operational clinic views.
+**When:** load the dashboard and follow an appointment link.
+**Then:** operational status data are shown without medical-note content; a dedicated dashboard scenario remains a coverage gap.
+
+**Named test cases and purpose:**
+- **unit/API:** [routes.test.ts: uses the same Booked / Checked in wording as the doctor screens](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/routes.test.ts#L1024).
+- **PostgreSQL integration:** [completion.integration.test.ts: keeps Manager views operational and supports combined doctor and date filters](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/completion.integration.test.ts#L120).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** No dedicated AdminDashboard component test exists in the baseline; related operational tests are partial evidence.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US27
+
+**Given:** A Manager and appointments on different dates/doctors.
+**When:** combine date and doctor filters.
+**Then:** only matching operational appointments appear without clinical-note disclosure.
+
+**Named test cases and purpose:**
+- **component:** [AdminAppointmentsPage.test.tsx: shows aligned appointment filters and applies the searchable doctor filter](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/frontend/src/pages/AdminAppointmentsPage.test.tsx#L12).
+- **PostgreSQL integration:** [completion.integration.test.ts: keeps Manager views operational and supports combined doctor and date filters](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/completion.integration.test.ts#L120).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US28
+
+**Given:** A Manager browsing the patient/doctor directory.
+**When:** search and inspect account and verification information.
+**Then:** permitted directory details are clear and no technical role editor or clinical notes are exposed.
+
+**Named test cases and purpose:**
+- **component:** [AdminUsersPage.test.tsx: labels internal walk-in email placeholders and stacks doctor specialty with verification](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/frontend/src/pages/AdminUsersPage.test.tsx#L14).
+- **unit/API:** [routes.test.ts: does not expose a technical role editor to Managers](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/routes.test.ts#L1055).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
+#### US29
+
+**Given:** A Manager and a city/clinic/floor/office hierarchy.
+**When:** rename or deactivate a reference and assign a doctor location.
+**Then:** valid changes are audited; inactive references disappear from choices while history is preserved.
+
+**Named test cases and purpose:**
+- **component:** [ReferenceLocations.test.tsx: confirms a location rename in its own hierarchy column](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/frontend/src/components/ReferenceLocations.test.tsx#L45).
+- **PostgreSQL integration:** [sprint4.integration.test.ts: manages reference hierarchy, audits changes and removes inactive references from doctor search](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/sprint4.integration.test.ts#L61).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 needed assistance changing a doctor practice location as Manager.
+
+#### US30
+
+**Given:** A Manager and a defined Asia/Almaty reporting period.
+**When:** request utilization/no-show/workload statistics.
+**Then:** cancellations are excluded appropriately; a zero denominator is explained and totals contain no patient identifiers.
+
+**Named test cases and purpose:**
+- **component:** [AdminOperationsPage.test.tsx: shows an honest empty denominator and correct Almaty date boundaries](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/frontend/src/pages/AdminOperationsPage.test.tsx#L14).
+- **unit/API:** [adminOperations.test.ts: calculates utilization, working-day average, first-time and returning patient totals without patient identifiers](https://github.com/sagynaliev/HappyPatient/blob/1027739402ceb9d98d85d2c0a23445e6a52f7899/backend/src/adminOperations.test.ts#L29).
+
+**Recorded result:** The named automated cases passed in the recorded baseline; the complete manual QA scenario was not separately logged.
+**Coverage limit:** Assertions cover the named paths, not every acceptance condition or a hosted rerun.
+**Human observation:** P1 performed the relevant role workflow; this story has no individual timed outcome log.
+
 
 ## 8. Maintenance
 
@@ -1040,24 +1504,18 @@ The integration suite does **not** reload the doctor's profile through the profi
 - Test call with incorrect secret returns HTTP 401.
 - Execution history shows successful calls across a continuous 24-hour window including sleep periods.
 
-### Activity M2 — Resolve the Parking scope discrepancy
+### Activity M2 — Remove or archive legacy Parking code
 
-**Problem.** `PricingKind.parking` and `calculateParkingCost` remain in source; the README and completion report exclude Parking; the older 34-ID backlog includes it; no owner decision is recorded. A future developer could accidentally re-enable parking input or misread the schema as active scope.
+**Problem.** The designated US22/US24 scope excludes Parking, while the historical 34-ID backlog, enum and calculator retain it. This can confuse future maintenance and must not silently re-enable parking charges.
 
-**Proposed work.** Obtain a written owner decision before changing any code. Depending on the decision:
+**Proposed work.** Inspect whether historical parking rows exist. If none exist, remove unused calculator/styles and migrate the obsolete enum safely. If historical rows exist, archive/deactivate them and preserve audit history before removing active code paths. Keep current pricing input restricted to visit/treatment. Retain the old backlog as historical; do not invent a numeric crosswalk.
 
-- *Confirmed excluded, no production parking rows:* remove `PricingKind.parking` and `calculateParkingCost` in a new migration with an explanatory comment; restrict pricing input to `visit`/`treatment`; remove the legacy CSS selector.
-- *Confirmed excluded, production parking rows exist:* archive/deactivate existing parking rules by migration (do not delete); apply the input restriction; preserve historical rows for audit.
-- *Retained for future scope:* document the decision with canonical story text; update the README to remove the exclusion statement.
-
-In all cases: update the story traceability CSV to remove the current scope-conflict gap entries for US22/US24; document whether the 34-ID TSV/XLSX is superseded or maps onto the 30-story scope.
-
-**Priority:** Medium. **Estimated effort:** 1–2 hours for the owner decision and documentation update; 4–8 hours for the code/migration change if removal is approved.
+**Priority:** Medium. **Estimated effort:** 4–8 hours after inspecting historical data and reviewing a migration.
 
 **Completion criteria:**
-- Written owner decision exists and is referenced from the README or a decision log.
-- One of: (a) `PricingKind.parking` and `calculateParkingCost` removed in a committed migration with a comment, input restricted to `visit`/`treatment`, legacy CSS removed; (b) existing parking rows archived by migration, input restricted, historical rows preserved; (c) Parking added to backlog with canonical story text, README updated.
-- Story traceability CSV updated; TSV/XLSX crosswalk resolved.
+- Current US22/US24 scope remains unchanged and excludes Parking.
+- Unused code is removed or archived through a reviewed change; historical rows remain readable where necessary.
+- Pricing/visit-cost tests pass and the maintenance decision is documented.
 
 ### Activity M3 — Complete profile save-and-reload persistence coverage
 
@@ -1074,25 +1532,15 @@ In all cases: update the story traceability CSV to remove the current scope-conf
 
 ---
 
-## Appendix A — Evidence gaps and open questions
+## Appendix A Evidence and remaining limitations
 
-The following items remain unresolved. They are reproduced from `evidence/00-open-questions.md` for completeness.
-
-| # | Item |
+| Area | Recorded position |
 |---|---|
-| 1 | Project-owner-designated backlog: Google Sheet main tab now supplies US01–US30 and sprints; independent instructor approval is not claimed. |
-| 2 | Old 34-ID TSV/XLSX remains historical/conflicting; no crosswalk to US01–US30 is fabricated. |
-| 3 | EX01 defines Registered-user scope, while current assistant endpoint is Patient-only. |
-| 4 | Front Desk scope is confirmed in the designated Sheet; legacy `ADMIN`→Manager terminology needs an owner decision. |
-| 5 | Parking is excluded by designated US22/US24; legacy parking code remains maintenance residue. |
-| 6 | Numeric privacy, integrity, accessibility and audit-retention targets require owner confirmation. |
-| 7 | 300-versus-3 hosted doctor count: prior report claimed 300 API-eligible; later request returned 3; cause unestablished. |
-| 8 | Hosted database contents, per-record eligibility, and deployed dataset inaccessible. |
-| 9 | Live deployment state (commit, scheduler, provider) not verified. |
-| 10 | Production external scheduler not demonstrated. |
-| 11 | AI Assistant not tested against a live Groq provider; daily limit enforced before the missing-key check (`assistant.ts` L206). |
-| 12 | Practice-address save was read back through doctor search in the disposable PostgreSQL suite; direct doctor-profile save-and-reload is not covered at current HEAD. |
-| 13 | Acceptance evidence was based on `29dfc88`, not current HEAD. **Resolved:** the validated baseline in `testing/07-current-validation.md` covers HEAD `1027739` with 0 skips and all 25 migrations applied to a disposable local PostgreSQL 18.6 database. The disposable cluster used PostgreSQL 18.6, not the Docker Compose target version (16). |
-| 14 | Frontend test count conflict (README: 108; completion report: 114; UI report: 143). **Resolved:** the validated baseline records 151 at HEAD `1027739`, superseding all prior counts. The README count (108) reflects an older baseline and should be updated. |
-| 15 | Project owner confirms the completed Figma design is correct and includes the recreated interface/components; created after the working application. Human usability study not conducted. |
-| 16 | Local Mermaid CLI 11.4.0 rendering is recorded in `architecture/rendered/validation.md`; GitHub's built-in Mermaid renderer was not tested. |
+| Canonical scope | US01–US30 from the designated Sheet; 34-ID legacy material is historical; EX01 is optional and Patient-only in current code. |
+| Usability | P1 completed all four role workflows; three assisted findings, other performed tasks independently completed; reported times 5–20 seconds. A per-story log and participant-background profile were not recorded. |
+| Database baseline | 268 backend and 151 frontend passes at `1027739`, including 20 real PostgreSQL cases; PostgreSQL 18.6, all 25 migrations, no seed. |
+| Later working-tree run | 259 backend and 162 frontend passes; 20 database cases skipped; includes an uncommitted directory test. This is not a clean-commit release baseline. |
+| Hosted doctors | Project owner confirmed that all 300 doctors now appear. The earlier three-doctor observation is historical. |
+| Hosted services | Deployed commit, external scheduler execution and real inbox delivery are not established by the local test records. |
+| Address persistence | Search readback and booking-place snapshots passed against PostgreSQL; direct profile read-after-save remains a narrow test gap. |
+| Recent UI bug fixes | Verification is ongoing separately; do not label all six fixed solely from the aggregate test count. |

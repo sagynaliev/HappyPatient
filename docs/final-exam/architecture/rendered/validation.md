@@ -146,3 +146,6 @@ Regenerated assets:
 3. Use `03-booking-flow-print.png` for the booking sequence (all Notes now render).
 4. Use `03-system-architecture-print.png` and `03-app-components-print.png` (landscape) for architecture overview.
 5. Retain all `.svg` files in the repository for future editing/scaling.
+## Readable core ER publication view added 8 December
+
+`04-core-er-readable.png` is a new high-contrast core view generated from the eight selected models and declared relations by `../../export/generate-core-er.py` (ReportLab and Poppler). It is explicitly a selected subset, not a replacement for the 19-model/31-relation full Mermaid source. The existing full ER and five detailed domain panels are preserved. The new view does not claim a new Mermaid CLI run or a GitHub rendering check.

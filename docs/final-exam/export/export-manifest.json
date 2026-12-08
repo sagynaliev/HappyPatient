@@ -1,0 +1,24 @@
+{
+  "pdf_pages": 69,
+  "pdf_bytes": 4110860,
+  "docx_bytes": 3536998,
+  "docx_paragraphs": 945,
+  "docx_tables": 15,
+  "docx_images": 31,
+  "pdf_link_annotations": 186,
+  "unique_link_destinations": 128,
+  "section_pages": {
+    "1. Requirements Specification": 2,
+    "2. Main Features": 8,
+    "3. System Architecture": 15,
+    "4. Data Modeling": 19,
+    "5. UI Design": 26,
+    "6. Development": 49,
+    "7. Testing": 56,
+    "8. Maintenance": 67,
+    "Appendix A Evidence and remaining limitations": 69
+  },
+  "source_sha256": "8e8aee7f885f4aa2ce4b8a1bb18c5a89e440344a56aa47c12c820db050fe047f",
+  "code_blocks_preserved": 4,
+  "substantive_text_pt": 12
+}

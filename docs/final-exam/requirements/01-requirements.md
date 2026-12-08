@@ -75,7 +75,7 @@ The Sheet specifies privacy, chronology, timing and usability behavior inside st
 | Privacy and authorization | US04 limits application documents to applicant/Manager; US18 and US19 restrict clinical access; US26–US30 forbid clinical note content in Manager views. Server-side role and ownership checks implement these boundaries. | Security acceptance and audit/retention policy remain to be confirmed. |
 | Record integrity | US16 disallows deletion/backdating; US20 preserves chronology; US11, US21, US24 and US29 preserve booking/price/location history. | Real PostgreSQL transaction/snapshot evidence is available in the local disposable-DB suite; hosted persistence remains unresolved. |
 | Timing | US12/US14 use a 10-minute cutoff and US16 allows correction until 24 hours after visit end. US25 and US30 specify timing/day-boundary behavior. | Asia/Almaty is used in scheduling/statistics logic; external scheduler execution is not yet verified for deployment. |
-| Usability/accessibility | US01–US30 require understandable states and role workflows. The UI evidence reports synthetic browser geometry checks, not a human study. | Proposed target: no unintended page-level horizontal overflow and no degradation of readability; keyboard operation and human usability remain evidence gaps. |
+| Usability/accessibility | US01–US30 require understandable states and role workflows. The UI evidence reports synthetic browser geometry checks, not a human study. | Proposed target: no unintended page-level horizontal overflow and no degradation of readability; keyboard/accessibility coverage remains limited; the conducted one-participant study is documented in testing/08-usability-study.md. |
 | Reliability/delivery | US15 requires visible email-recovery state; US25 requires deduplication/retry and distinguishes delivery state from inbox arrival. | Provider and hosted retry acceptance are still unverified; live-provider testing needs approved synthetic accounts. |
 | Maintainability | The 34-ID backlog, legacy Parking code and old `ADMIN` terminology are not silently reconciled with US01–US30. | Owner must confirm scope decisions and legacy cleanup. |
 
@@ -93,7 +93,7 @@ Transition requirements are implementation-derived proposals, not criteria state
 ## 1.6 Owner decisions remaining
 
 - Confirm whether the designated Google Sheet is the only approved backlog source and whether any older 34-ID list is superseded.
-- Confirm Front Desk operational scope and `ADMIN` migration/terminology.
+- Retain the established Manager mapping `MANAGER @map("ADMIN")`; a storage-name migration is not a required feature or an open defect.
 - Confirm that Parking remains outside US22/US24 and approve any legacy cleanup.
 - Confirm numeric NFR targets, audit/retention rules and release acceptance ownership.
-- Identify the prototype or provide an approved accessibility/usability study plan.
+- Retain the completed, owner-reviewed Figma design and the conducted P1 study; complete per-story observation records where the video supports them.
