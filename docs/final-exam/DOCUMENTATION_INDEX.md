@@ -10,6 +10,7 @@
 - [Editable submission DOCX](export/Project%201%20documentation%20-%2002-P.docx)
 - [Final report source](final-report.md)
 - [Submission readiness](submission-readiness.md)
+- [Latest integrated automated checks](testing/11-publication-validation.md)
 - [Export verification](export/export-check.md) and [generated inventory](export/export-manifest.json)
 - [Defense guide](../../DEFENSE_GUIDE.md)
 
