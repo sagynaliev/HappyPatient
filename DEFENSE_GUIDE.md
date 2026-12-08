@@ -116,7 +116,7 @@
 **Backend:** [`assistant.ts`](backend/src/assistant.ts), [`assistantFormat.ts`](backend/src/assistantFormat.ts), [`assistantGuide.ts`](backend/src/assistantGuide.ts)  
 **Models:** (none dedicated)  
 **Tests:** [`backend/src/assistant.test.ts`](backend/src/assistant.test.ts), [`frontend/src/components/AssistantWidget.test.tsx`](frontend/src/components/AssistantWidget.test.tsx)  
-**Key functions:** `dailyLimiter`, `proposeBooking`, `Groq` integration  
+**Key functions:** `dailyLimit`, the `/assistant/chat` handler and booking-proposal tool handling in `assistant.ts`  
 **Limitations:** Patient-only (Sheet says Registered user); requires Groq key; daily limit; proposes but doesn't execute booking; no provider quota verification
 
 ---
@@ -203,7 +203,7 @@ SPRINT4_DATABASE_URL="postgresql://..." RESEND_API_KEY= GROQ_API_KEY= npm run te
 # 20 integration cases passed (completion.integration.test.ts + sprint4.integration.test.ts)
 
 # Seed (only on empty demo database)
-npm run seed                           # Creates synthetic doctors/staff with Demo@12345
+npm run seed                           # Creates synthetic assessment accounts; keep credentials in private submission materials
 ```
 
 **Recorded test baseline (2026-12-07, commit `1027739`):**
@@ -219,14 +219,14 @@ npm run seed                           # Creates synthetic doctors/staff with De
 
 | Area | Limitation | Evidence |
 |---|---|---|
-| **Human usability** | No participant-based study conducted | Synthetic Playwright evidence only; Figma design owner-reviewed complete |
-| **Hosted deployment** | Render URLs not contacted; 300-vs-3 doctor count unresolved | [`docs/final-exam/evidence/00-open-questions.md`](docs/final-exam/evidence/00-open-questions.md) Q7–Q10 |
+| Human usability | P1 performed all four role workflows; three assisted findings and other performed tasks independent; per-story timing/log limited | [Study results](docs/final-exam/testing/08-usability-study.md) |
+| **Hosted deployment** | All 300 doctors visible by owner confirmation; deployed build and external services not independently established | [`docs/final-exam/evidence/00-open-questions.md`](docs/final-exam/evidence/00-open-questions.md) |
 | **External scheduler** | Not demonstrated on production | README mentions need; no config evidence |
-| **Email provider** | Last tested with mocks | [`docs/final-exam/evidence/00-open-questions.md`](docs/final-exam/evidence/00-open-questions.md) Q11 |
-| **Profile address reload** | Integration test saves → searches, but not profile endpoint read-back | [`submission-readiness.md`](docs/final-exam/submission-readiness.md) R6 |
-| **Legacy Parking** | `PricingKind.parking` exists but excluded from US22/US24 | [`submission-readiness.md`](docs/final-exam/submission-readiness.md) R4 |
+| **Email provider** | Last tested with mocks | [`docs/final-exam/evidence/00-open-questions.md`](docs/final-exam/evidence/00-open-questions.md) |
+| **Profile address reload** | Integration test saves → searches, but not profile endpoint read-back | [`submission-readiness.md`](docs/final-exam/submission-readiness.md) |
+| **Legacy Parking** | `PricingKind.parking` exists but excluded from US22/US24 | [`submission-readiness.md`](docs/final-exam/submission-readiness.md) |
 | **ADMIN terminology** | Stored as `ADMIN`, displayed as Manager | Schema: `MANAGER @map("ADMIN")` |
-| **EX01 scope** | Sheet: Registered user; Implementation: Patient-only | [`ui-evidence/05-figma-task-map.csv`](docs/final-exam/ui-evidence/05-figma-task-map.csv) row 31 |
+| **EX01 scope** | Sheet: Registered user; Implementation: Patient-only | [`ui-evidence/05-figma-task-map.csv`](docs/final-exam/ui-evidence/05-figma-task-map.csv) |
 | **GitHub Mermaid** | Local rendering validated (CLI 11.4.0); GitHub renderer not tested | [`architecture/rendered/validation.md`](docs/final-exam/architecture/rendered/validation.md) |
 
 ---
@@ -251,3 +251,6 @@ npm run seed                           # Creates synthetic doctors/staff with De
 ---
 
 *Generated for project defense. All links are relative to repository root.*
+## Final documentation revision
+
+The final report is revised on 8 December for practice group 02-P. Open [the submission PDF](docs/final-exam/export/Project%201%20documentation%20-%2002-P.pdf) or [the named-test and QA map](docs/final-exam/testing/10-story-test-and-qa-map.md). Manager time controls are documented in [manager-time-control.md](docs/manager-time-control.md). The 1027739 test totals remain a dated baseline; ongoing UI fixes require their own verification.

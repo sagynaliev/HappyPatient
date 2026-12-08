@@ -1,52 +1,63 @@
-# HappyPatient Final Exam — Export Check
+# HappyPatient export verification
 
-**Refreshed:** 2026-12-08 (Asia/Almaty)  
-**Source:** `docs/final-exam/final-report.md` (commit f908298)  
-**Status:** Refreshed review draft; final human usability evidence remains pending.
+**Revision:** 8 December 2026, Asia/Almaty  
+**Course and group:** SOE 202, 02-P  
+**Source:** [final-report.md](../final-report.md), current documentation working tree  
+**Source SHA256:** `8e8aee7f885f4aa2ce4b8a1bb18c5a89e440344a56aa47c12c820db050fe047f`
 
-## Export workflow
+## Deliverables
 
-The DOCX and PDF were regenerated from the current Markdown report using a one-off local Python exporter with the already-installed `python-docx`, ReportLab, Pillow and pypdf libraries. No dependencies or application services were installed or run. The exporter was kept outside the repository and removed after validation; no reusable export workflow is present in the repository.
-
-The export incorporates the current owner-reviewed Figma design link and team-confirmed chronology (Figma followed implementation), the canonical screen/task map, the corrected §3.4 booking/check-in sequence and its Notes, existing test/browser evidence, and unresolved findings. The supplied Figma design is owner-confirmed complete and correct; the retained browser screenshots are implementation evidence, not Figma exports. Human usability testing remains pending.
-
-## Outputs and structural checks
-
-| File | Size | Result |
+| File | Size in bytes | Structure |
 |---|---:|---|
-| `HappyPatient-final-exam-draft.docx` | 3,630,135 bytes (3.46 MiB) | Opens; 248 paragraphs, 30 tables, 31 embedded images |
-| `HappyPatient-final-exam-draft.pdf` | 4,136,149 bytes (3.94 MiB) | Opens; 40 pages; below 20 MB |
+| [Submission PDF](Project%201%20documentation%20-%2002-P.pdf) | 4,110,860 | 69 pages; below 20 MB |
+| [Editable submission DOCX](Project%201%20documentation%20-%2002-P.docx) | 3,536,998 | 945 paragraphs, 15 tables, 31 images |
 
-Verified:
+The stable `HappyPatient-final-exam-draft.pdf` and `.docx` copies are byte-identical to their respective submission-named copies. DOCX pagination was rendered with bundled LibreOffice and contains 68 pages. PDF and DOCX use different pagination engines; their page counts need not be identical.
 
-- DOCX opens with `python-docx`. Normal style is Times New Roman 12 pt with single line spacing. Table text is 9 pt; captions and footer are smaller.
-- PDF opens with `pypdf`; all 40 pages contain extractable text. Body text uses embedded Times New Roman 12 pt with 12 pt leading (single spacing); dense table text is 8.5 pt and captions/footer are smaller.
-- Times New Roman regular, bold and italic fonts are embedded in the PDF.
-- Each main section and Appendix A starts on a new page: sections 1–8 begin on pages 2, 7, 10, 14, 21, 32, 36 and 38; Appendix A begins on page 40.
-- The PDF contains 31 embedded image objects: nine local Mermaid-rendered architecture/data-model figures and 22 existing browser screenshots.
-- The PDF contains nine link annotations across eight unique destinations: the designated Google Sheet and Figma links, plus six local evidence references. The DOCX contains eight hyperlink relationships to these sources.
-- PDF text and link annotations were checked for the Figma link, corrected sequence source wording, the updated Mermaid-rendering limitation and the pending human-usability statement. Obsolete Figma sign-in/access limitations are absent.
-- All 40 PDF pages were rendered to PNG previews with macOS Quick Look. Visual inspection covered the cover and requirements, corrected sequence and its explanatory text (pages 1–2, 6, 12–14, 19), UI section/screenshots and usability/browser results (pages 21–31), and the open-questions/readiness appendix (page 40). No blank pages, clipped tables or broken section starts were observed in the inspected pages.
+## Retained export workflow
 
-## Diagram evidence
+[export-final-exam.py](export-final-exam.py) rebuilds both formats directly from the current Markdown. Run it with Python containing python-docx, ReportLab, Pillow and pypdf:
 
-1. System container diagram
-2. Application component layers
-3. Booking/check-in sequence, including all five explanatory Notes
-4. Essential entity-relationship overview
-5. User domain
-6. Scheduling domain
-7. Clinical domain
-8. Pricing/reference domain
-9. Visit-treatment domain
+```sh
+python3 docs/final-exam/export/export-final-exam.py
+```
 
-The corrected diagram assets were rendered locally with Mermaid CLI 11.4.0, as recorded in [`../architecture/rendered/validation.md`](../architecture/rendered/validation.md). The export embeds those rendered assets. **GitHub’s built-in Mermaid renderer was not tested**, and no claim is made about its rendering.
+This task used the already-installed Codex bundled Python libraries, bundled LibreOffice for DOCX rendering and Poppler for raster previews. No application services, dependency installation, migration or new application-test run was needed. [generate-core-er.py](generate-core-er.py) retains the source for the selected core ER publication view. Exact generated file metrics are also recorded in [export-manifest.json](export-manifest.json).
 
-## Evidence and retained limitations
+## Content and structural checks
 
-- The report retains existing synthetic-data screenshots for Patient search/booking, Doctor Profile/address/verification, Manager appointments and Front Desk filtering. They are labeled as implemented-interface/browser evidence, not Figma exports.
-- The historical browser findings BA-05 (practice-address error visibility) and BA-08 (Manager appointments desktop overflow) remain recorded as failures. Existing test counts and database evidence remain attributed to the validation baseline, not to this export task.
-- The project owner confirms the completed Figma design, including the interface and components; the project team confirms it was created after the working application. The Figma link is included. No unsupported frame names, counts or prototype interactions were added.
-- Participant-based human usability testing has not been conducted. Synthetic Playwright evidence is not human-subject evidence.
-- The PDF was not rendered by GitHub or by the exam portal. Only the listed pages received visual inspection; all pages were rendered, structurally checked and confirmed to contain extractable text.
-- Dense tables use smaller text than the 12 pt body to fit page width. Raster diagrams are scaled to the page and may require zoom for close reading.
+- All eight main sections and Appendix A are present; each main section starts on a new page.
+- All 4 ordinary code blocks are retained: two TypeScript examples and two shell command blocks. Both shell blocks pass `zsh -n` syntax checking. Simplified TypeScript examples remain explicitly labeled as excerpts.
+- Substantive body, table, code and caption text uses Times New Roman 12 pt with single line spacing. Headings are larger; page footers use 10 pt. Wide narrative tables become labelled records rather than tiny text.
+- The PDF has 186 HTTP(S) link annotations across 128 destinations and nine section bookmarks. No machine-specific `file://` destinations are embedded. The DOCX also retains clickable hyperlinks.
+- The two supplied YouTube links and Supabase project URL are embedded in both formats. The report distinguishes the Supabase HTTPS service endpoint from a PostgreSQL connection string or administration page. These are team-supplied references; the export checks validate embedded destinations, not video playback, video contents or live database connectivity.
+- All 290 checked relative references in the principal report, index, readiness, defense guide and story test map resolve. All 22 screenshot source references resolve.
+- The canonical, rendered and two embedded booking sequences remain identical, including all five Notes and the check-in transaction block.
+- The story QA matrix contains US01 through US30 and 60 actual named test-case references from the dated source baseline. Expected QA scenarios are distinguished from recorded automated execution and human observations.
+- Literal PDF font markup, malformed title rules and an extra DOCX blank page were corrected. DOCX table rows are kept together and headers repeat on continuation pages.
+
+## PDF navigation
+
+| Section | PDF start page |
+|---|---:|
+| 1. Requirements Specification | 2 |
+| 2. Main Features | 8 |
+| 3. System Architecture | 15 |
+| 4. Data Modeling | 19 |
+| 5. UI Design | 26 |
+| 6. Development | 49 |
+| 7. Testing | 56 |
+| 8. Maintenance | 67 |
+| Appendix A Evidence and remaining limitations | 69 |
+
+## Visual review
+
+The final PDF and DOCX were rendered to page PNGs. Page-layout review covered the complete report, with closer inspection of the cover and new links, booking sequence, core ER view, screenshots and task captions, P1 usability findings, code/setup commands, test mappings and maintenance section. The last DOCX link-formatting correction changed only page 26; that page was reopened and the other 67 page images were pixel-identical to the reviewed render. The DOCX render contains no empty content page. No clipped or overlapping report text was found.
+
+The export includes nine diagram figures and 22 implementation screenshots. The core ER view is a selected eight-model relationship view generated with ReportLab, not a new Mermaid render or a substitute for all 31 declared relations. Five domain panels and the complete ER source retain the detail. Architecture/domain Mermaid assets retain the rendering evidence recorded in [validation.md](../architecture/rendered/validation.md); GitHub's Mermaid renderer was not tested. Dense diagram labels remain available at higher zoom and in their standalone source assets.
+
+## Evidence scope
+
+P1 is one participant performing tasks across four roles. The three assisted situations, independent completion of remaining performed tasks and approximate 5–20-second range are preserved. Individual timings, demographics, quotes and an exact completed per-story human log are not invented.
+
+The fully migrated PostgreSQL test baseline remains 151 frontend and 268 backend passes at commit 1027739 on 7 December, including 20 database cases. Later working-tree results and ongoing six-bug verification are identified separately. Document regeneration does not certify current application tests, deployment, scheduler execution, inbox delivery or resolution of every historical UI finding. No application code was changed by this documentation task, and no Git commit or push was performed for it.

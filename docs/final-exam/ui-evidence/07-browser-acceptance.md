@@ -21,8 +21,8 @@
   - Applying `Pediatrics` issues `GET /api/doctors?category=Pediatrics&timeZone=Asia%2FAlmaty` and updates the count to `2 doctors found` with chip `Pediatrics ×`.
   - Pressing `Escape` in the open filter dialog closes it and restores focus to `Filters (0)`.
   - Empty response renders `No doctors found matching your criteria`; HTTP `500` renders `Failed to load doctors` with `Try again`.
-- **Actual Result & Status:** **PASS (with layout/UX observations)** — Functional search, filtering, pagination, keyboard dialog focus return, empty, and error states all worked. Observations: at `390×844`, the `Sort` select clips `"Recommended"` to `"Recommen"`; on both viewports the fixed assistant launcher overlaps `.fd-grid`. Synthetic counts (`14` / `2`) cannot resolve the hosted 300-versus-3 issue.
-- **Evidence:** [search-patient-results-1366x768.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/search-patient-results-1366x768.png), [search-patient-results-390x844.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/search-patient-results-390x844.png), [search-patient-filtered-1366x768.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/search-patient-filtered-1366x768.png), [search-patient-empty-1366x768.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/search-patient-empty-1366x768.png).
+- **Actual Result & Status:** **PASS (with layout/UX observations)** — Functional search, filtering, pagination, keyboard dialog focus return, empty, and error states all worked. Observations: at `390×844`, the `Sort` select clips `"Recommended"` to `"Recommen"`; on both viewports the fixed assistant launcher overlaps `.fd-grid`. Synthetic counts (`14` / `2`) do not independently verify hosted search results. The project owner confirmed that all 300 doctors now appear; this browser run did not recheck the hosted dataset.
+- **Evidence:** [search-patient-results-1366x768.png](screenshots/search-patient-results-1366x768.png), [search-patient-results-390x844.png](screenshots/search-patient-results-390x844.png), [search-patient-filtered-1366x768.png](screenshots/search-patient-filtered-1366x768.png), [search-patient-empty-1366x768.png](screenshots/search-patient-empty-1366x768.png).
 
 ---
 
@@ -35,7 +35,7 @@
   - `1366×768`: `scrollY = 0`, `.hp-topbar.bottom = 74`, `h1.top = 90`, `activeElement = H1:Appointment confirmed`, `coveredByHeader = false`. Assistant is `position: static` below the flow (`overlapsConfirm = false`, `overlapsBar = false`, `overlapsViewAppts = false`).
   - `390×844`: `scrollY = 4`, `.hp-topbar.bottom = 74`, `h1.top = 82`, `activeElement = H1:Appointment confirmed`, `coveredByHeader = false`, `overlapsViewAppts = false`.
   - Defect noted (`1366×768`): `synthetic.patient@example.test` wraps mid-word as `synthetic.patient@example.t` / `est` in `.bk-review`.
-- **Evidence:** [booking-confirmation-1366x768.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/booking-confirmation-1366x768.png), [booking-confirmation-390x844.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/booking-confirmation-390x844.png).
+- **Evidence:** [booking-confirmation-1366x768.png](screenshots/booking-confirmation-1366x768.png), [booking-confirmation-390x844.png](screenshots/booking-confirmation-390x844.png).
 
 ---
 
@@ -45,7 +45,7 @@
 - **When** the doctor clicks `Change address`, inspects the prefilled fields, and then clicks `Cancel`
 - **Then** the editor pre-populates `City = Almaty`, `Clinic = Central Clinic`, `Floor = Floor 2`, `Office = Room 204`, `Street address = Abay Ave 42`, moves focus to `#ob-address-editor-heading`, and `Cancel` exits edit mode without saving while returning focus to `Change address`
 - **Actual Result & Status:** **PASS** — Prefill values matched all 5 fields; `focusAfterOpen = "ob-address-editor-heading"`; `focusAfterCancel = "Change address"`; view restored to `Almaty / Central Clinic / Floor 2 / Room 204 / Abay Ave 42` with zero API `PUT` calls on cancel.
-- **Evidence:** [doctor-profile-practice-view-1366x768.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/doctor-profile-practice-view-1366x768.png), [doctor-profile-practice-edit-1366x768.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/doctor-profile-practice-edit-1366x768.png), [doctor-profile-practice-edit-390x844.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/doctor-profile-practice-edit-390x844.png).
+- **Evidence:** [doctor-profile-practice-view-1366x768.png](screenshots/doctor-profile-practice-view-1366x768.png), [doctor-profile-practice-edit-1366x768.png](screenshots/doctor-profile-practice-edit-1366x768.png), [doctor-profile-practice-edit-390x844.png](screenshots/doctor-profile-practice-edit-390x844.png).
 
 ---
 
@@ -58,7 +58,7 @@
   - After `Floor 3` + `Room 301`: `streetAfterFloorRoomChange = "Abay Ave 42"`.
   - After changing clinic to `Dostyk Medical Hub`: `streetAfterClinicChange = ""` and status message `"The saved street belongs to the previous city or clinic and was cleared. Enter the street for this location."` appeared.
   - Note: Custom-mode (`Add my practice address`) street clearing was verified by code inspection (`DoctorPracticePage.tsx` lines 251–256, 404–409) and not separately executed in browser.
-- **Evidence:** `measurements.json` (`interactions.practiceAddress`), [doctor-profile-practice-error-1366x768.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/doctor-profile-practice-error-1366x768.png) (shows street notice after switching to `Astana · Left Bank Clinic` and entering `Turan Ave 18`).
+- **Evidence:** `measurements.json` (`interactions.practiceAddress`), [doctor-profile-practice-error-1366x768.png](screenshots/doctor-profile-practice-error-1366x768.png) (shows street notice after switching to `Astana · Left Bank Clinic` and entering `Turan Ave 18`).
 
 ---
 
@@ -71,7 +71,7 @@
   - Edits remained intact and editor stayed open on both viewports.
   - **Defect at `390×844`:** At the real submit scroll position (`scrollY: 1296`, `saveBtnRect.top: 667`), the error banner rendered at the top of `<form>` (`feedbackRect.top: 39.8 px, bottom: 107.4 px`), so the top half of the alert (icon and `"Synthetic save failure: clinic location"`) was **occluded behind the `74 px` sticky `.hp-topbar`** (`feedbackVisibleBelowHeader: false`).
   - **Observation at `1366×768`:** At `scrollY: 780`, the error banner was visible at `top: 146 px`, but inserting it pushed `.pp-address-editor-actions` below the viewport (`top: 786 > 768`).
-- **Evidence:** [doctor-profile-practice-error-390x844.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/doctor-profile-practice-error-390x844.png), [doctor-profile-practice-error-1366x768.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/doctor-profile-practice-error-1366x768.png).
+- **Evidence:** [doctor-profile-practice-error-390x844.png](screenshots/doctor-profile-practice-error-390x844.png), [doctor-profile-practice-error-1366x768.png](screenshots/doctor-profile-practice-error-1366x768.png).
 
 ---
 
@@ -81,7 +81,7 @@
 - **When** the doctor clicks `Save practice address` with intercepted `PUT /api/doctors/me/location` returning HTTP `200`
 - **Then** the editor closes, `Address saved` confirmation displays, the current address table updates, and the profile summary header reflects the new address
 - **Actual Result & Status:** **PASS (synthetic session)** — Current address table displayed `Astana / Left Bank Clinic / Floor 1 / Room 101 / Turan Ave 18` with `Address saved` alert, and `.pp-doctor-details` updated to `Astana, Left Bank Clinic, Turan Ave 18, Room 101`. Real database persistence is unverified (intercepted `200`).
-- **Evidence:** [doctor-profile-practice-saved-1366x768.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/doctor-profile-practice-saved-1366x768.png).
+- **Evidence:** [doctor-profile-practice-saved-1366x768.png](screenshots/doctor-profile-practice-saved-1366x768.png).
 
 ---
 
@@ -91,7 +91,7 @@
 - **When** inspecting Personal view (`1366×768`, `390×844`) and Verification in `APPROVED` (`1366×768`, `390×844`) and `REJECTED` (`1366×768` via `Refresh status`) states
 - **Then** Personal fields, Verification status, progress checklist, and application metadata should render cleanly without clipping or misleading actions
 - **Actual Result & Status:** **PASS (with minor UI consistency observations)** — Personal and Verification cards rendered cleanly with `0` horizontal overflow at both viewports; `REJECTED` state displayed manager feedback `"Please upload a clearer scan showing the license registration number and expiry date."` and switched sidebar links to `Application status` / `My profile`. Observations: `✎ Edit Profile` stays visible in `.pp-summary` on `Practice address` and `Verification` tabs even though personal fields are hidden there; `SidebarCard` continued displaying `Open schedule` when `REJECTED`.
-- **Evidence:** [doctor-profile-personal-1366x768.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/doctor-profile-personal-1366x768.png), [doctor-profile-personal-390x844.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/doctor-profile-personal-390x844.png), [doctor-profile-verification-1366x768.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/doctor-profile-verification-1366x768.png), [doctor-profile-verification-390x844.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/doctor-profile-verification-390x844.png), [doctor-profile-verification-rejected-1366x768.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/doctor-profile-verification-rejected-1366x768.png).
+- **Evidence:** [doctor-profile-personal-1366x768.png](screenshots/doctor-profile-personal-1366x768.png), [doctor-profile-personal-390x844.png](screenshots/doctor-profile-personal-390x844.png), [doctor-profile-verification-1366x768.png](screenshots/doctor-profile-verification-1366x768.png), [doctor-profile-verification-390x844.png](screenshots/doctor-profile-verification-390x844.png), [doctor-profile-verification-rejected-1366x768.png](screenshots/doctor-profile-verification-rejected-1366x768.png).
 
 ---
 
@@ -103,7 +103,7 @@
 - **Actual Result & Status:** **PARTIAL / FAIL ON DESKTOP TOOLBAR & TABLE CLIPPING** —
   - Searchable Doctor filter keyboard interaction (`type` + `ArrowDown` + `Enter`) and filtering (`3 of 3`) **passed**. Page-level horizontal overflow was `0` at both `1366×768` and `390×844`.
   - **Defect (`1366×768`):** `.ad-appts-toolbar` overflowed (`1042 px > 1008 px`), clipping the `"s"` off `"15 appointments"` at the right panel edge; `.admin-table` (`1321 px`) overflowed `.table-wrap` (`1008 px`), pushing `Details` (`View details` buttons) off-screen at `1366×768`; selected doctor input truncated `"Dr. Amina Suleimenova"` to `"Dr. Amina Sule"`.
-- **Evidence:** [manager-appointments-1366x768.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/manager-appointments-1366x768.png), [manager-appointments-390x844.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/manager-appointments-390x844.png), [manager-appointments-doctor-filter-1366x768.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/manager-appointments-doctor-filter-1366x768.png).
+- **Evidence:** [manager-appointments-1366x768.png](screenshots/manager-appointments-1366x768.png), [manager-appointments-390x844.png](screenshots/manager-appointments-390x844.png), [manager-appointments-doctor-filter-1366x768.png](screenshots/manager-appointments-doctor-filter-1366x768.png).
 
 ---
 
@@ -113,4 +113,4 @@
 - **When** the user inspects `1366×768` and `390×844`, then opens the `Specialty` `SearchableSelect`, types `"Ped"`, and selects `Pediatrics` via `ArrowDown` + `Enter`
 - **Then** typing `"Ped"` filters options to matching specialties (`Orthopedics · 0 visits`, `Pediatrics · 2 visits`), selecting `Pediatrics` updates the list to 2 appointments, updates status pill counts to `All 2`, `Waiting 2`, `Checked in 0`, and reveals `Clear filters` without layout overflow
 - **Actual Result & Status:** **PASS** — Searchable specialty dropdown, keyboard selection, count updates, and responsive stacking (`1366×768` and `390×844`) all passed with `0` horizontal overflow and no clipped controls.
-- **Evidence:** [front-desk-specialty-1366x768.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/front-desk-specialty-1366x768.png), [front-desk-specialty-390x844.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/front-desk-specialty-390x844.png), [front-desk-specialty-open-1366x768.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/front-desk-specialty-open-1366x768.png), [front-desk-specialty-filtered-1366x768.png](file:///Users/alikhansagyn/Documents/HappyPatient/docs/final-exam/ui-evidence/screenshots/front-desk-specialty-filtered-1366x768.png).
+- **Evidence:** [front-desk-specialty-1366x768.png](screenshots/front-desk-specialty-1366x768.png), [front-desk-specialty-390x844.png](screenshots/front-desk-specialty-390x844.png), [front-desk-specialty-open-1366x768.png](screenshots/front-desk-specialty-open-1366x768.png), [front-desk-specialty-filtered-1366x768.png](screenshots/front-desk-specialty-filtered-1366x768.png).
