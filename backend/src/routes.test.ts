@@ -1016,13 +1016,6 @@ describe('Sprint 5–6 reference data management',()=>{
   });
 });
 
-describe('demo clock', () => {
-  it('uses real time and exposes no Manager clock controls',async()=>{
-    const initial=await request(app).get('/api/time').expect(200);expect(initial.body.offsetMinutes).toBe(0);expect(initial.body.enabled).toBe(false);
-    await request(app).post('/api/manager/time').set('Authorization',bearer(Role.MANAGER)).send({offsetMinutes:90}).expect(404);
-  });
-});
-
 describe('admin appointment labels', () => {
   it('uses the same Booked / Checked in wording as the doctor screens', async () => {
     const doctor = { user: { firstName: 'Sam', lastName: 'Doctor' }, category: { name: 'Pediatrics' } };

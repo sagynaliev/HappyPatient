@@ -8,6 +8,7 @@ import { Icon, IconName } from "./Icons";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { SidebarCard } from "./SidebarCard";
 import { AssistantWidget } from "./AssistantWidget";
+import { DemoTimeBadge } from "./DemoTimeBadge";
 import "../styles/appShell.css";
 
 const COMPACT_HEADER_QUERY = "(max-width: 1100px)";
@@ -48,6 +49,7 @@ const NAV_BY_ROLE: Record<Role, NavItem[]> = {
   MANAGER: [
     { to: "/manager/dashboard", label: "Dashboard", icon: "grid" },
     { to: "/manager/statistics", label: "Statistics", icon: "chart" },
+    { to: "/manager/time", label: "Demo time", icon: "clock" },
     { to: "/manager/users", label: "Users", icon: "users", section: "People" },
     { to: "/manager/doctors", label: "Doctors", icon: "stethoscope", section: "People" },
     { to: "/manager/appointments", label: "Appointments", icon: "calendar", section: "Visits" },
@@ -158,6 +160,7 @@ function AppShell({ children }: { children: ReactNode }) {
             </div>
           </div>
         </header>
+        <DemoTimeBadge />
         <main id="main-content" tabIndex={-1} className="hp-content">{children}</main>
       </div>
       {user.role === "PATIENT" && <AssistantWidget firstName={user.firstName} />}
@@ -221,6 +224,7 @@ function PublicLayout({ children }: { children: ReactNode }) {
       </header>
 
       {!isAuthRoute && location.pathname !== "/" && <div className="public-crumbs"><Breadcrumbs /></div>}
+      <DemoTimeBadge />
       <main id="main-content" tabIndex={-1}>{children}</main>
 
       {!isAuthRoute && (
