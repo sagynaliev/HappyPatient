@@ -75,24 +75,23 @@ describe('doctor onboarding interaction states', () => {
   });
 
   it('points to the invalid field without making the patient repeat their details', () => {
-    renderPage(); fillAccount(); fireEvent.change(screen.getByLabelText(/^IIN/), { target: { value: '000000000000' } });
+    renderPage(); fillAccount(); fireEvent.change(screen.getByLabelText(/^IIN/), { target: { value: '12345678901' } });
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(screen.getByLabelText(/^IIN/)).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByLabelText(/^IIN/)).toHaveFocus();
-    expect(screen.getByRole('alert')).toHaveTextContent('IIN printed on your ID document');
+    expect(screen.getByRole('alert')).toHaveTextContent('IIN must contain exactly 12 digits.');
     expect(screen.getByLabelText(/^Email address/)).toHaveValue('amina@example.test');
     expect(mocks.registerDoctor).not.toHaveBeenCalled();
   });
 
-  it('explains a checksum mismatch separately from the IIN length', () => {
+  it.each(['123456789012', '000000000000'])('allows a twelve-digit IIN to continue: %s', async (iin) => {
     renderPage(); fillAccount();
-    fireEvent.change(screen.getByLabelText(/^IIN/), { target: { value: '123456789012' } });
+    fireEvent.change(screen.getByLabelText(/^IIN/), { target: { value: iin } });
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('check digit does not match');
-    expect(screen.getByRole('alert')).toHaveTextContent('ID document');
-    expect(screen.getByLabelText(/^IIN/)).toHaveValue('123456789012');
-    expect(screen.getByLabelText(/^IIN/)).toHaveFocus();
-    expect(mocks.registerDoctor).not.toHaveBeenCalled();
+    expect(await screen.findByRole('combobox', { name: 'Specialty' })).not.toBeDisabled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Back$/ }));
+    expect(screen.getByLabelText(/^IIN/)).toHaveValue(iin);
   });
 
   it('explains an empty specialty directory and disables the unavailable next step', async () => {

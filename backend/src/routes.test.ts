@@ -945,16 +945,19 @@ describe('Sprint 4 walk-in boundaries', () => {
     prismaMock.scheduleSlot.updateMany.mockResolvedValueOnce({ count: 0 });
     await request(app).post('/api/front-desk/walk-ins').set('Authorization', bearer(Role.FRONT_DESK)).send(input).expect(409);
   });
-  it('rejects an invalid IIN for a new walk-in patient but reuses an existing record', async () => {
+  it.each(['123456789012', '000000000000'])('accepts a twelve-digit IIN for new and existing walk-in patients: %s', async (iin) => {
     const slot = { id: 'slot-9', startAt: new Date(Date.now() + 3600000), doctor: { user: { firstName: 'Sam', lastName: 'Doctor' } } };
+    const patient = { id: 'patient', role: Role.PATIENT, email: 'patient@example.test', firstName: 'Walk', lastName: 'In' };
     prismaMock.scheduleSlot.findFirst.mockResolvedValueOnce(slot);
     prismaMock.user.findUnique.mockResolvedValueOnce(null);
-    const rejected = await request(app).post('/api/front-desk/walk-ins').set('Authorization', bearer(Role.FRONT_DESK)).send({ ...input, iin: '123456789012' }).expect(400);
-    expect(rejected.body.error).toBe('Enter a valid IIN.');
-    expect(prismaMock.user.create).not.toHaveBeenCalled();
+    prismaMock.user.create.mockResolvedValueOnce(patient);
+    await request(app).post('/api/front-desk/walk-ins').set('Authorization', bearer(Role.FRONT_DESK)).send({ ...input, iin }).expect(201);
+    expect(prismaMock.user.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ iin }) }));
+    prismaMock.user.create.mockClear();
     prismaMock.scheduleSlot.findFirst.mockResolvedValueOnce(slot);
-    prismaMock.user.findUnique.mockResolvedValueOnce({ id: 'legacy', role: Role.PATIENT, email: 'legacy@example.test', firstName: 'Old', lastName: 'Record' });
-    await request(app).post('/api/front-desk/walk-ins').set('Authorization', bearer(Role.FRONT_DESK)).send({ ...input, iin: '123456789012' }).expect(201);
+    prismaMock.user.findUnique.mockResolvedValueOnce(patient);
+    await request(app).post('/api/front-desk/walk-ins').set('Authorization', bearer(Role.FRONT_DESK)).send({ ...input, iin }).expect(201);
+    expect(prismaMock.user.create).not.toHaveBeenCalled();
   });
   it.each([Role.PATIENT, Role.DOCTOR])('rejects %s walk-ins', async role => { await request(app).post('/api/front-desk/walk-ins').set('Authorization', bearer(role)).send(input).expect(403); });
 });

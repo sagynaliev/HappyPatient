@@ -1,16 +1,7 @@
 import { z } from 'zod';
-/** Check IIN format and checksum without inferring personal details from its digits.
- * The Ministry of Justice explains that birth-date encoding is not a validity rule:
- * https://www.gov.kz/org/adilet/press/news/details/5179?lang=ru
- */
+/** Validate IIN input as exactly twelve digits. */
 export function getIinError(value: string): string | null {
-  if (!/^\d{12}$/.test(value)) return 'IIN must contain exactly 12 digits.';
-  if (value === '000000000000') return 'Enter the IIN printed on your ID document.';
-  const digits = [...value].map(Number);
-  const weighted = (weights: number[]) => weights.reduce((sum, weight, index) => sum + weight * digits[index], 0) % 11;
-  let check = weighted([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
-  if (check === 10) check = weighted([3, 4, 5, 6, 7, 8, 9, 10, 11, 1, 2]);
-  return check !== 10 && check === digits[11] ? null : 'The IIN check digit does not match. Recheck all 12 digits against your ID document.';
+  return /^\d{12}$/.test(value) ? null : 'IIN must contain exactly 12 digits.';
 }
 
 export function isValidIin(value: string) {
@@ -87,7 +78,7 @@ export const walkInRegistrationSchema = z.object({
   firstName: z.string().trim().min(1).max(80),
   lastName: z.string().trim().min(1).max(80),
   phone: phoneSchema.optional().or(z.literal('')),
-  // Checksum is enforced when a new patient is created, so existing records stay reusable.
+  // New and existing patients use the same twelve-digit IIN format.
   iin: z.string().regex(/^\d{12}$/, 'IIN must contain exactly 12 digits.'),
   doctorId: z.string().min(1),
   slotId: z.string().min(1),

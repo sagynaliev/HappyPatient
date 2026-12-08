@@ -10,18 +10,20 @@ describe('registration validation', () => {
     expect(() => registrationSchema.parse({ ...base, iin: '12345678901' })).toThrow();
     expect(() => registrationSchema.parse({ ...base, iin: '12345678901a' })).toThrow();
   });
-  it('verifies the IIN check digit without treating its digits as a birth date', () => {
-    const base = { email: 'a@b.com', password: 'password123', firstName: 'A', lastName: 'B', phone: '+7 700 123 45 67' };
-    expect(isValidIin('990101300122')).toBe(true);
-    expect(isValidIin('950515400569')).toBe(true);
-    expect(isValidIin('990101300123')).toBe(false); // wrong check digit
-    expect(isValidIin('123456789013')).toBe(true); // valid check digit, no inferred birth date
-    expect(registrationSchema.parse({ ...base, iin: '123456789013' }).iin).toBe('123456789013');
-    expect(isValidIin('123456789012')).toBe(false); // wrong check digit
-    expect(isValidIin('000000000000')).toBe(false); // empty placeholder
-    expect(isValidIin('990231300122')).toBe(false); // wrong check digit
-    expect(() => registrationSchema.parse({ ...base, iin: '123456789012' })).toThrow();
-  });
+  it.each(['123456789012', '000000000000', '012345678901', '990231300122'])(
+    'accepts any twelve-digit IIN without checksum or date checks: %s', (iin) => {
+      const base = { email: 'a@b.com', password: 'password123', firstName: 'A', lastName: 'B', phone: '+7 700 123 45 67' };
+      expect(isValidIin(iin)).toBe(true);
+      expect(registrationSchema.parse({ ...base, iin }).iin).toBe(iin);
+    },
+  );
+  it.each(['', '12345678901', '1234567890123', '12345678901a', '12345678901 ', ' 123456789012'])(
+    'rejects malformed IIN input: %s', (iin) => {
+      const base = { email: 'a@b.com', password: 'password123', firstName: 'A', lastName: 'B', phone: '+7 700 123 45 67' };
+      expect(isValidIin(iin)).toBe(false);
+      expect(() => registrationSchema.parse({ ...base, iin })).toThrow();
+    },
+  );
   it('requires a valid phone number', () => {
     const base = { email: 'a@b.com', password: 'password123', firstName: 'A', lastName: 'B', iin: '881230500711' };
     expect(registrationSchema.parse({ ...base, phone: '+7 (700) 123-45-67' }).phone).toBe('+7 (700) 123-45-67');
