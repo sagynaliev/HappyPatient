@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { appClockOffsetMinutes } from "../lib/appClock";
@@ -7,17 +8,25 @@ import "../styles/demoTime.css";
 
 export function formatOffset(minutes: number) {
   const sign = minutes < 0 ? "−" : "+";
-  const abs = Math.abs(minutes);
+  const abs = Math.round(Math.abs(minutes));
   const days = Math.floor(abs / 1440);
   const hours = Math.floor((abs % 1440) / 60);
   const mins = abs % 60;
+  if (!abs) return sign + "<1 min";
   return sign + [days && `${days} d`, hours && `${hours} h`, mins && `${mins} min`].filter(Boolean).join(" ");
 }
 
-/** Always visible while the demo clock is shifted, so nobody mistakes demo time for real time. */
+/** Labels shifted platform time without covering page controls. */
 export function DemoTimeBadge() {
   const { user } = useAuth();
-  const offset = appClockOffsetMinutes();
+  const [offset, setOffset] = useState(appClockOffsetMinutes);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const update = () => setOffset(appClockOffsetMinutes());
+    window.addEventListener("hp:clock-change", update);
+    const timer = window.setInterval(() => tick(value => value + 1), 1000);
+    return () => { window.removeEventListener("hp:clock-change", update); window.clearInterval(timer); };
+  }, []);
   if (!offset) return null;
   return (
     <div className="demo-time-badge" role="status">
