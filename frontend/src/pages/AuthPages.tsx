@@ -1,4 +1,4 @@
-import { FormEvent, ReactNode, useState } from "react";
+import { FormEvent, ReactNode, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { ApiError, authApi } from "../lib/api";
@@ -96,12 +96,33 @@ function Field({
 
 function PasswordField({ name, label, error, value, onChange }: { name: string; label: string; error?: string; value?: string; onChange?: (value: string) => void }) {
   const [visible, setVisible] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
   const id = `field-${name}`;
+  const isControlled = value !== undefined && onChange !== undefined;
+
+  function handleToggle() {
+    const input = inputRef.current;
+    if (input && !isControlled) {
+      // Preserve the current value when toggling for uncontrolled inputs
+      const currentValue = input.value;
+      setVisible(v => {
+        // Use a microtask to ensure the value is preserved after type change
+        queueMicrotask(() => {
+          if (inputRef.current) inputRef.current.value = currentValue;
+        });
+        return !v;
+      });
+    } else {
+      setVisible(v => !v);
+    }
+  }
+
   return (
     <label className={`field${error ? " has-error" : ""}`} htmlFor={id}>
       <span>{label}<b aria-hidden="true"> *</b></span>
       <span className="password-input">
         <input
+          ref={inputRef}
           id={id}
           name={name}
           type={visible ? "text" : "password"}
@@ -113,7 +134,7 @@ function PasswordField({ name, label, error, value, onChange }: { name: string; 
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${id}-error` : undefined}
         />
-        <button type="button" className="password-toggle" onClick={() => setVisible(!visible)} aria-label={visible ? "Hide password" : "Show password"}>
+        <button type="button" className="password-toggle" onClick={handleToggle} aria-label={visible ? "Hide password" : "Show password"}>
           {visible ? "Hide" : "Show"}
         </button>
       </span>

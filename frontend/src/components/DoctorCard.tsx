@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { slotDateInAlmaty } from "./AvailabilityCalendar";
 import { Doctor, Role } from "../lib/api";
@@ -56,9 +55,6 @@ export function DoctorCardSkeleton() {
 export default function DoctorCard({ doctor, canBook, checkingAccess, role, queryString }: DoctorCardProps) {
   const nextSlot = doctor.scheduleSlots[0];
   const available = Boolean(nextSlot);
-  const [favorite, setFavorite] = useState(() =>
-    (window.localStorage.getItem("hp_favorite_doctors") || "").split(",").includes(doctor.id),
-  );
   const doctorName = `Dr. ${doctor.user.firstName} ${doctor.user.lastName}`;
   const profilePath = `/doctors/${encodeURIComponent(doctor.id)}`;
   const schedulePath = nextSlot
@@ -79,28 +75,12 @@ export default function DoctorCard({ doctor, canBook, checkingAccess, role, quer
   const bookingPath = `${schedulePath}${queryString ? `&${queryString}` : ""}`;
   const appointmentSlots = doctor.scheduleSlots.slice(0, 3);
 
-  useEffect(() => {
-    const favorites = new Set((window.localStorage.getItem("hp_favorite_doctors") || "").split(",").filter(Boolean));
-    if (favorite) favorites.add(doctor.id);
-    else favorites.delete(doctor.id);
-    window.localStorage.setItem("hp_favorite_doctors", [...favorites].join(","));
-  }, [doctor.id, favorite]);
-
   const tone = (doctor.id.split("").reduce((sum, char) => sum + char.charCodeAt(0), 0) % 4) + 1;
 
   return (
     <article className="fd-card">
       <div className={`fd-card-cover fd-tone-${tone}`}>
         <div className="fd-avatar" aria-hidden="true">{initialsFor(doctor)}</div>
-        <button
-          className={`favorite-button${favorite ? " is-favorite" : ""}`}
-          type="button"
-          aria-label={`${favorite ? "Remove" : "Add"} ${doctorName} ${favorite ? "from" : "to"} favorites`}
-          aria-pressed={favorite}
-          onClick={() => setFavorite((value) => !value)}
-        >
-          {favorite ? "♥" : "♡"}
-        </button>
       </div>
 
       <div className="fd-card-top">
