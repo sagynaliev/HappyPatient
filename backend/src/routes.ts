@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { clockState, clockOffsetMs, MAX_CLOCK_OFFSET_MS, realNow, setClockOffset, timeControlEnabled } from './clock';
 import { retryPendingEmails } from './emailDelivery';
 import { bookingSnapshot, clearBookingSnapshot, visitPlaceSnapshot } from './bookingSnapshot';
 import { getWalkInSlotStatus, NO_CHECKIN_GRACE_MS } from './visitTime';
@@ -61,7 +62,7 @@ router.post('/auth/forgot-password', authFloodLimit, recoveryLimit, async (req, 
   const user = await prisma.user.findUnique({ where: { email } });
   const response = { message: 'If that email exists, a verification code has been sent' };
   if (user) {
-    const cooldownSince = new Date(Date.now() - 60_000);
+    const cooldownSince = new Date(realNow() - 60_000);
     const recentCode = await prisma.resetToken.findFirst({ where: { userId: user.id, createdAt: { gt: cooldownSince }, usedAt: null }, select: { id: true } });
     if (!recentCode) {
       if (!config.RESEND_API_KEY) return res.status(503).json({ error: 'Password recovery email is not configured.' });
@@ -91,8 +92,8 @@ router.post('/auth/forgot-password', authFloodLimit, recoveryLimit, async (req, 
         return res.status(502).json({ error: 'We could not send the verification code. Please try again.' });
       }
       await prisma.$transaction([
-        prisma.resetToken.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: new Date() } }),
-        prisma.resetToken.create({ data: { userId: user.id, tokenHash: hashToken(code), expiresAt: new Date(Date.now() + 10 * 60_000) } }),
+        prisma.resetToken.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: new Date(realNow()) } }),
+        prisma.resetToken.create({ data: { userId: user.id, tokenHash: hashToken(code), expiresAt: new Date(realNow() + 10 * 60_000) } }),
       ]);
     }
   }
@@ -103,22 +104,22 @@ router.post('/auth/verify-reset-code', authFloodLimit, recoveryLimit, async (req
   const { email, code } = parsed(verificationCodeSchema, req.body);
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user) return res.status(400).json({ error: 'Invalid or expired verification code.' });
-  const record = await prisma.resetToken.findFirst({ where: { userId: user.id, tokenHash: hashToken(code), usedAt: null, expiresAt: { gt: new Date() } } });
+  const record = await prisma.resetToken.findFirst({ where: { userId: user.id, tokenHash: hashToken(code), usedAt: null, expiresAt: { gt: new Date(realNow()) } } });
   if (!record) return res.status(400).json({ error: 'Invalid or expired verification code.' });
   const resetToken = randomToken();
   await prisma.$transaction([
-    prisma.resetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } }),
-    prisma.resetToken.create({ data: { userId: user.id, tokenHash: hashToken(resetToken), expiresAt: new Date(Date.now() + 10 * 60_000) } }),
+    prisma.resetToken.update({ where: { id: record.id }, data: { usedAt: new Date(realNow()) } }),
+    prisma.resetToken.create({ data: { userId: user.id, tokenHash: hashToken(resetToken), expiresAt: new Date(realNow() + 10 * 60_000) } }),
   ]);
   res.json({ resetToken });
 });
 
 router.post('/auth/reset-password', authFloodLimit, async (req, res) => {
   const { token, password } = parsed(resetSchema, req.body);
-  const record = await prisma.resetToken.findFirst({ where: { tokenHash: hashToken(token), usedAt: null, expiresAt: { gt: new Date() } }, include: { user: true } });
+  const record = await prisma.resetToken.findFirst({ where: { tokenHash: hashToken(token), usedAt: null, expiresAt: { gt: new Date(realNow()) } }, include: { user: true } });
   if (!record) return res.status(400).json({ error: 'Invalid or expired reset token' });
-  await prisma.$transaction([prisma.user.update({ where: { id: record.userId }, data: { passwordHash: await hashPassword(password) } }), prisma.resetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } })]);
-  void notifyUser({ userId: record.userId, type: 'PASSWORD_CHANGED', subject: 'Your password was changed', message: `Your HappyPatient password was changed on ${formatAlmaty(new Date())}. If this was not you, contact the clinic manager.` });
+  await prisma.$transaction([prisma.user.update({ where: { id: record.userId }, data: { passwordHash: await hashPassword(password) } }), prisma.resetToken.update({ where: { id: record.id }, data: { usedAt: new Date(realNow()) } })]);
+  void notifyUser({ userId: record.userId, type: 'PASSWORD_CHANGED', subject: 'Your password was changed', message: `Your HappyPatient password was changed on ${formatAlmaty(new Date(realNow()))}. If this was not you, contact the clinic manager.` });
   res.json({ message: 'Password has been reset' });
 });
 
@@ -1136,7 +1137,35 @@ router.post('/internal/jobs',rateLimit({windowMs:60_000,max:10}),async(req,res)=
   const released=await releaseUnattendedSlots();const reminders=await sendUpcomingReminders();const emails=await retryPendingEmails();
   res.json({released:released.count,reminders:reminders.count,emails:emails.count});
 });
-router.get('/time', (_req,res) => res.json({now:new Date().toISOString(),realNow:new Date().toISOString(),offsetMinutes:0,enabled:false}));
+router.get('/time', (_req, res) => res.set('Cache-Control', 'no-store').json(clockState()));
+const clockChangeSchema = z.union([
+  z.object({ offsetMinutes: z.number().min(-MAX_CLOCK_OFFSET_MS / 60_000).max(MAX_CLOCK_OFFSET_MS / 60_000) }).strict(),
+  z.object({ at: z.string().datetime({ offset: true }) }).strict(),
+]);
+let changingClock = false;
+router.post('/manager/time', requireAuth, requireRole(Role.MANAGER), async (req, res) => {
+  if (!timeControlEnabled()) return res.status(403).json({ error: 'Time control is turned off on this server (TIME_CONTROL=off).' });
+  const input = parsed(clockChangeSchema, req.body);
+  const offset = 'offsetMinutes' in input ? input.offsetMinutes * 60_000 : Date.parse(input.at) - realNow();
+  if (!Number.isFinite(offset) || Math.abs(offset) > MAX_CLOCK_OFFSET_MS) return res.status(400).json({ error: 'Choose a time within 366 days of real time.' });
+  if (changingClock) return res.status(409).json({ error: 'Another time change is still running. Please try again shortly.' });
+  changingClock = true;
+  try {
+    setClockOffset(offset);
+    const now = new Date(realNow() + clockOffsetMs());
+    const warnings: string[] = [];
+    let released: number | null = null;
+    let reminders: number | null = null;
+    // Status changes already made by jobs are never undone by resetting the clock.
+    try { released = (await releaseUnattendedSlots(now)).count; }
+    catch { warnings.push('Time changed, but missed-visit processing could not be confirmed.'); }
+    try { reminders = (await sendUpcomingReminders(now)).count; }
+    catch { warnings.push('Time changed, but reminder processing could not be confirmed.'); }
+    try { await retryPendingEmails(now); }
+    catch { warnings.push('Time changed, but pending email retries could not be completed.'); }
+    return res.set('Cache-Control', 'no-store').json({ ...clockState(), released, reminders, warnings });
+  } finally { changingClock = false; }
+});
 router.get('/manager/statistics',requireAuth,requireRole(Role.MANAGER),async(req,res)=>{
   const from=typeof req.query.from==='string'?new Date(req.query.from):new Date(Date.now()-7*86_400_000);
   const to=typeof req.query.to==='string'?new Date(req.query.to):new Date();

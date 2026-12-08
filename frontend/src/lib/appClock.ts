@@ -7,7 +7,17 @@ import { API_URL } from "./api";
 const RealDate = Date;
 let offsetMs = 0;
 
-export const appClockOffsetMinutes = () => Math.round(offsetMs / 60_000);
+export const appClockOffsetMinutes = () => offsetMs / 60_000;
+
+/** Apply a server response, including reset-to-zero, without changing the device clock. */
+export function updateAppClock(state: { offsetMs?: number; offsetMinutes?: number; enabled?: boolean }) {
+  const next = state.enabled === false ? 0 : state.offsetMs ?? (state.offsetMinutes ?? 0) * 60_000;
+  if (!Number.isFinite(next)) return;
+  const changed = next !== offsetMs;
+  offsetMs = next;
+  if (offsetMs) install();
+  if (changed) window.dispatchEvent(new Event("hp:clock-change"));
+}
 
 function install() {
   if ((globalThis.Date as unknown as { appClock?: boolean }).appClock) return;
@@ -26,17 +36,12 @@ function install() {
 
 /** Never blocks start-up for long: without an answer the site keeps real time. */
 export async function syncAppClock() {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 4000);
   try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 4000);
-    const response = await fetch(`${API_URL}/time`, { signal: controller.signal });
-    window.clearTimeout(timer);
-    if (!response.ok) return;
-    const { offsetMinutes } = (await response.json()) as { offsetMinutes?: number };
-    if (!offsetMinutes) return;
-    offsetMs = offsetMinutes * 60_000;
-    install();
+    const response = await fetch(`${API_URL}/time`, { signal: controller.signal, cache: "no-store" });
+    if (response.ok) updateAppClock(await response.json());
   } catch {
-    // Real time.
-  }
+    // Keep the last known clock during a temporary network error.
+  } finally { window.clearTimeout(timer); }
 }

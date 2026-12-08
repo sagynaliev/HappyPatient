@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import { Role } from '@prisma/client';
 import { config } from './config';
+import { realNow } from './clock';
 
 export type AuthUser = { id: string; email: string; role: Role };
 
@@ -36,9 +37,9 @@ export async function comparePassword(password: string, hash: string) {
   const actual = await scrypt(password, Buffer.from(salt, 'base64'));
   return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
 }
-export const signToken = (user: AuthUser) => jwt.sign(user, config.JWT_SECRET, { expiresIn: config.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'] });
+export const signToken = (user: AuthUser) => jwt.sign({ ...user, iat: Math.floor(realNow() / 1000) }, config.JWT_SECRET, { expiresIn: config.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'] });
 export const verifyToken = (token: string): AuthUser => {
-  const user = jwt.verify(token, config.JWT_SECRET) as Omit<AuthUser, 'role'> & { role: string };
+  const user = jwt.verify(token, config.JWT_SECRET, { clockTimestamp: Math.floor(realNow() / 1000) }) as Omit<AuthUser, 'role'> & { role: string };
   // Existing staff sessions survive the product-role rename; the stored enum is mapped in Prisma.
   return { ...user, role: user.role === 'ADMIN' ? Role.MANAGER : user.role as Role };
 };
