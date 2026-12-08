@@ -407,6 +407,35 @@ describe('Sprint 2 doctor endpoints', () => {
     expect(query.include).not.toHaveProperty('scheduleSlots');
   });
 
+  it('includes doctors with city matching active cities in unfiltered search', async () => {
+    prismaMock.location.findMany.mockResolvedValueOnce([
+      { id: 'city-1', name: 'Almaty', kind: 'city', active: true },
+      { id: 'city-2', name: 'Astana', kind: 'city', active: true },
+    ]);
+    prismaMock.doctor.findMany.mockResolvedValue([
+      { id: 'doctor-1', category: { name: 'Cardiology', active: true }, user: { firstName: 'Sam', lastName: 'Doctor' }, city: 'Almaty', locationId: null },
+      { id: 'doctor-2', category: { name: 'Neurology', active: true }, user: { firstName: 'Ann', lastName: 'Other' }, city: 'Astana', locationId: null },
+      { id: 'doctor-3', category: { name: 'Pediatrics', active: true }, user: { firstName: 'Bob', lastName: 'Third' }, city: 'Unlisted', locationId: null },
+    ]);
+    prismaMock.$queryRaw.mockResolvedValue([]);
+    await request(app).get('/api/doctors').expect(200);
+    const query = prismaMock.doctor.findMany.mock.calls[0][0];
+    // verificationStatus is the first element of the AND array
+    expect(query.where.AND[0]).toEqual({ verificationStatus: 'APPROVED' });
+    // The second element of AND contains the OR with locationId and city matching active cities
+    expect(query.where.AND[1]).toEqual(expect.objectContaining({
+      OR: expect.arrayContaining([
+        { locationId: { not: null } },
+        { city: { in: ['Almaty', 'Astana'] } },
+      ]),
+    }));
+    // category.active is also in AND
+    expect(query.where.AND).toEqual(expect.arrayContaining([
+      { verificationStatus: 'APPROVED' },
+      { category: { active: true } },
+    ]));
+  });
+
   it('adds each doctor\'s next free time from one query and leaves doctors without one empty', async () => {
     prismaMock.doctor.findMany.mockResolvedValue([
       { id: 'doctor-1', category: { name: 'Cardiology' }, user: { firstName: 'Sam', lastName: 'Doctor' } },
