@@ -1,17 +1,19 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, act, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PatientAppointments, { canCheckIn } from "./PatientAppointments";
-import { authApi, PatientAppointment } from "../lib/api";
+import { authApi, PatientAppointment, CancelledAppointment } from "../lib/api";
 
 vi.mock("../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/api")>();
   return {
     ...actual,
+    api: vi.fn().mockResolvedValue({ categories: [] }),
     authApi: { ...actual.authApi, myAppointments: vi.fn(), checkInAppointment: vi.fn(), receipt: vi.fn(), cancelAppointment: vi.fn() },
   };
 });
 
+beforeEach(() => vi.clearAllMocks());
 afterEach(cleanup);
 
 const minutesFromNow = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
@@ -72,5 +74,88 @@ describe("Sprint 3 patient check-in and receipt (US16, US18)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Cancel appointment with Dr. Sam Doctor" })).toBeEnabled());
     expect(authApi.cancelAppointment).not.toHaveBeenCalled();
+  });
+});
+
+describe("Patient appointment cancellation (US11)", () => {
+  let futureAppointment: PatientAppointment;
+  let cancelledAppointment: CancelledAppointment;
+
+  beforeEach(() => {
+    vi.mocked(authApi.myAppointments).mockReset();
+    vi.mocked(authApi.cancelAppointment).mockReset();
+    futureAppointment = appointment({ startAt: minutesFromNow(24 * 60), endAt: minutesFromNow(24 * 60 + 30) });
+    cancelledAppointment = {
+      id: "cancel-1", slotId: futureAppointment.id,
+      startAt: futureAppointment.startAt, endAt: futureAppointment.endAt,
+      visitPurpose: "Checkup", reason: "Schedule conflict", cancelledBy: "PATIENT",
+      createdAt: new Date().toISOString(), doctor: futureAppointment.doctor,
+    };
+    vi.mocked(authApi.myAppointments)
+      .mockResolvedValueOnce({ appointments: [futureAppointment], cancelled: [], missed: [] })
+      .mockResolvedValue({ appointments: [], cancelled: [cancelledAppointment], missed: [] });
+    vi.mocked(authApi.cancelAppointment).mockResolvedValue({ cancelled: true, reference: "HP-1" });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  async function queueCancellation() {
+    render(<MemoryRouter><PatientAppointments /></MemoryRouter>);
+    // Initial loading and async RTL queries use real timers. Fake only the
+    // cancellation interval after the page and confirmation dialog are ready.
+    fireEvent.click(await screen.findByRole("button", { name: "View details for Dr. Sam Doctor" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel appointment with Dr. Sam Doctor" }));
+    fireEvent.click(screen.getByLabelText("Schedule conflict"));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    const confirm = within(screen.getByRole("dialog", { name: "Confirm cancellation" }))
+      .getByRole("button", { name: "Cancel appointment" });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    fireEvent.click(confirm);
+    expect(screen.getByText("Cancellation queued. Undo within 10 seconds to keep this appointment.")).toBeInTheDocument();
+  }
+
+  it("waits the full ten seconds, sends the reason and refreshes the cancelled visit", async () => {
+    await queueCancellation();
+    await act(async () => { await vi.advanceTimersByTimeAsync(9_999); });
+    expect(authApi.cancelAppointment).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(authApi.cancelAppointment).toHaveBeenCalledExactlyOnceWith("slot-1", "Schedule conflict");
+    expect(authApi.myAppointments).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(/Appointment with Dr. Sam Doctor cancelled/)).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Cancelled 1" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("shows the server error and keeps the original visit when cancellation fails", async () => {
+    vi.mocked(authApi.cancelAppointment).mockRejectedValueOnce(new Error("Network error"));
+    await queueCancellation();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(authApi.cancelAppointment).toHaveBeenCalledOnce();
+    expect(screen.getByRole("alert")).toHaveTextContent("Network error");
+    expect(screen.getByRole("button", { name: "Cancel appointment with Dr. Sam Doctor" })).toBeEnabled();
+    expect(screen.getByRole("tab", { name: "Upcoming 1" })).toHaveAttribute("aria-selected", "true");
+    expect(authApi.myAppointments).toHaveBeenCalledTimes(1);
+  });
+
+  it("prevents another cancellation while queued and sends only one request", async () => {
+    await queueCancellation();
+    const cancel = screen.getByRole("button", { name: "Cancel appointment with Dr. Sam Doctor" });
+    expect(cancel).toBeDisabled();
+    fireEvent.click(cancel);
+    expect(screen.queryByRole("dialog", { name: "Why are you cancelling?" })).not.toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    expect(authApi.cancelAppointment).toHaveBeenCalledOnce();
+    expect(authApi.myAppointments).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the refreshed Cancelled entry and removes the visit from Upcoming", async () => {
+    await queueCancellation();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(screen.getByRole("tab", { name: "Cancelled 1" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Cancelled by you")).toBeInTheDocument();
+    expect(screen.getByText("Schedule conflict")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Upcoming 0" })).toBeInTheDocument();
   });
 });

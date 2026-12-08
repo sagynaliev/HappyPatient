@@ -198,7 +198,7 @@ export default function FrontDeskPage({ view = "appointments" }: { view?: FrontD
           {appointmentFeedback?.id===appointment.id&&<ActionFeedback variant={appointmentFeedback.variant}>{appointmentFeedback.message}</ActionFeedback>}
         </article>) : <p className="front-desk-empty">{appointments.length ? "No visits match these filters." : searching ? "No appointments match this search." : `No booked or checked-in visits ${isToday ? "today" : `on ${shortDay(day)}`}.`}</p>}</div>
       </section>}
-      {view === "walk-in" && <section ref={walkInCard} className="front-desk-card fdk-walkin" aria-label="Register walk-in patient">
+      {view === "walk-in" && !walkInConfirmation && <section ref={walkInCard} className="front-desk-card fdk-walkin" aria-label="Register walk-in patient">
         <form onSubmit={register} className="front-desk-form" aria-describedby={error ? "fd-form-error" : undefined}>
           {error&&<div id="fd-form-error"><ActionFeedback variant="error">{error}</ActionFeedback></div>}
           {/* The card fills one screen: Patient on top, Confirm at the bottom, only the doctor list scrolls. */}
@@ -231,12 +231,12 @@ export default function FrontDeskPage({ view = "appointments" }: { view?: FrontD
             <WalkInSlotPicker value={picked} onChange={setPicked} refreshKey={pickerRefresh} disabled={busy} />
           </fieldset>
         </form></section>}
+      {walkInConfirmation && view === "walk-in" && <section className="front-desk-card fdk-walkin-result" aria-labelledby="fdk-walkin-result-title">
+        <ActionFeedback><strong id="fdk-walkin-result-title">Walk-in registered</strong><p>{walkInConfirmation.patientName} · {walkInConfirmation.doctorName} · {dateText(walkInConfirmation.startAt)} at {timeText(walkInConfirmation.startAt)} · {walkInConfirmation.reference}</p></ActionFeedback>
+        {confirmationError&&<ActionFeedback variant="error">{confirmationError}</ActionFeedback>}
+        <div className="fdk-walkin-result-actions"><button className="button button-outline" type="button" onClick={()=>void openWalkInReceipt()}>View receipt</button><button className="button" type="button" onClick={()=>{setWalkInConfirmation(null);setConfirmationError("");}}>Register another</button></div>
+      </section>}
     </div>
-    {walkInConfirmation && view === "walk-in" && <section className="fdk-walkin-result" aria-labelledby="fdk-walkin-result-title">
-      <ActionFeedback><strong id="fdk-walkin-result-title">Walk-in registered</strong><p>{walkInConfirmation.patientName} · {walkInConfirmation.doctorName} · {dateText(walkInConfirmation.startAt)} at {timeText(walkInConfirmation.startAt)} · {walkInConfirmation.reference}</p></ActionFeedback>
-      {confirmationError&&<ActionFeedback variant="error">{confirmationError}</ActionFeedback>}
-      <div className="fdk-walkin-result-actions"><button className="button button-outline" type="button" onClick={()=>void openWalkInReceipt()}>View receipt</button><button className="button" type="button" onClick={()=>{setWalkInConfirmation(null);setConfirmationError("");}}>Register another</button></div>
-    </section>}
     {receipt && <ReceiptDialog receipt={receipt} onClose={() => setReceipt(null)} />}
   </main>;
 }
