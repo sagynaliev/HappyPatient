@@ -42,6 +42,29 @@ describe('medical history shared doctor/patient view', () => {
     expect(screen.getByText('Old note')).toBeInTheDocument();
   });
 
+  it.each([
+    ['patient', {}],
+    ['doctor earlier visits', { patientId: 'patient', compact: true, scope: { except: 'current-visit' } }],
+    ['doctor current visit', { patientId: 'patient', compact: true, scope: { only: 'visit' } }],
+  ] as const)('labels visit details and supports opening and closing in the %s view', async (_, props) => {
+    vi.mocked(api).mockResolvedValue({ entries: [{ ...entry, appointmentId: 'visit' }], hasMore: false, counts: { test: 1 } });
+    render(<MedicalHistory {...props} />);
+    const initiallyOpen = Boolean('scope' in props && 'only' in props.scope);
+    const toggle = await screen.findByRole('button', { name: initiallyOpen ? /Hide details/ : /View details/ });
+    expect(toggle).toHaveAttribute('aria-expanded', String(initiallyOpen));
+    if (initiallyOpen) fireEvent.click(toggle);
+    expect(toggle).toHaveTextContent('View details');
+    expect(screen.queryByRole('heading', { name: 'Blood test' })).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveTextContent('Hide details');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById(toggle.getAttribute('aria-controls')!)).toContainElement(screen.getByRole('heading', { name: 'Blood test' }));
+    fireEvent.click(toggle);
+    expect(toggle).toHaveTextContent('View details');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('heading', { name: 'Blood test' })).toBeNull();
+  });
+
   it('searches and filters by specialty and period on the server', async () => {
     vi.mocked(api).mockResolvedValue({ entries: [entry], hasMore: false, counts: { test: 1 }, specialties: [{ name: 'Cardiology', count: 2 }, { name: 'Pediatrics', count: 1 }] });
     render(<MedicalHistory />);

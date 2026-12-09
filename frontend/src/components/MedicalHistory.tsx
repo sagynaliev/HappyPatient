@@ -92,11 +92,12 @@ function VisitGroup({ group, open, onToggle, newId, newLabel, onEdit }: { group:
         <span className="mh-group-meta">{doctors.size === 1 ? doctorName(first) : `${doctors.size} doctors`}{first.specialty ? ` · ${first.specialty}` : ''}</span>
       </span>
       <span className="mh-group-tally">{tally.map(([key, count]) => <span key={key} className={`mh-pill is-${key}`}>{countLabel(key, count)}</span>)}</span>
-      <span
-        className="mh-group-disclosure"
-        aria-hidden="true"
-        aria-label={open ? "Collapse visit" : "Expand visit"}
-      >{open ? "−" : "+"}</span>
+      <span className="mh-group-disclosure">
+        {open ? 'Hide details' : 'View details'}
+        <svg className="mh-group-chevron" width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false">
+          <path d="m5 7.5 5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </span>
     </button>
     {open && <div className="mh-group-body" id={panelId}>{group.entries.map(entry => <MedicalEntryCard key={entry.id} entry={entry} showDoctor={doctors.size > 1} isNew={entry.id === newId} newLabel={newLabel} onEdit={onEdit} />)}</div>}
   </li>;
