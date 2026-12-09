@@ -194,7 +194,7 @@ To enable the classroom/Manager platform-time control, leave `TIME_CONTROL` unse
 - **Application:** [HappyPatient](https://happypatient-f.onrender.com).
 - **API:** [HappyPatient backend](https://happypatient.onrender.com/api).
 - **Supabase project endpoint:** [Open the supplied Supabase project URL](https://ybgdrmbtkabymbhczqhc.supabase.co). This HTTPS service endpoint identifies the Supabase project; it is not a PostgreSQL connection string or a public database-administration page. Local setup still requires a separately configured `DATABASE_URL`.
-- **Project presentation:** [Watch the system demonstration and project presentation](https://youtu.be/XwNhVQFMreU).
+- **Project presentation:** [Watch the system demonstration and project presentation](https://youtu.be/5mubVBDwuus).
 - **Human usability recording:** [Watch the P1 moderated session](https://youtu.be/oUaJFfbs3Ao); findings and assistance are described in section 5.4.
 
 The service and video links are provided by the project team. Database credentials and connection strings are not included in the submission.

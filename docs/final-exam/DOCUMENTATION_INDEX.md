@@ -1,7 +1,7 @@
 # HappyPatient documentation index
 
 **Course:** SOE 202 | **Project:** 1 | **Practice group:** 02-P  
-**Documentation revision:** 8 December 2026  
+**Documentation revision:** 9 December 2026  
 **Source/test baseline:** 1027739; later implementation updates d086815 and ef77c13 are identified separately.
 
 ## Start here
@@ -16,7 +16,7 @@
 
 ## Project videos and hosted data service
 
-- [Project presentation](https://youtu.be/XwNhVQFMreU)
+- [Project presentation](https://youtu.be/5mubVBDwuus)
 - [Recorded usability session](https://youtu.be/oUaJFfbs3Ao)
 - [Supabase project service endpoint](https://ybgdrmbtkabymbhczqhc.supabase.co)
 

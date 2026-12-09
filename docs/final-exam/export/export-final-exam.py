@@ -346,7 +346,7 @@ def validate(blocks,sections):
    action=a.get_object().get('/A',{})
    if action.get('/URI'):links.append(str(action['/URI']))
  assert all(u.startswith(('https://','http://','mailto:')) for u in links),links
- for required in ['https://youtu.be/oUaJFfbs3Ao','https://youtu.be/XwNhVQFMreU','https://ybgdrmbtkabymbhczqhc.supabase.co']:
+ for required in ['https://youtu.be/oUaJFfbs3Ao','https://youtu.be/5mubVBDwuus','https://ybgdrmbtkabymbhczqhc.supabase.co']:
   assert required in links, required
  assert all(run.font.size is None or run.font.size.pt==12 for t in d.tables for row in t.rows for cell in row.cells for p in cell.paragraphs for run in p.runs)
  info={'pdf_pages':len(reader.pages),'pdf_bytes':PDF_OUT.stat().st_size,'docx_bytes':DOCX_OUT.stat().st_size,'docx_paragraphs':len(d.paragraphs),'docx_tables':len(d.tables),'docx_images':len(d.inline_shapes),'pdf_link_annotations':len(links),'unique_link_destinations':len(set(links)),'section_pages':sections,'source_sha256':hashlib.sha256(SOURCE.read_bytes()).hexdigest(),'code_blocks_preserved':sum(b[0]=='fence' and b[1]!='mermaid' for b in blocks),'substantive_text_pt':12}

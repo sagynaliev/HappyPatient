@@ -1,6 +1,6 @@
 # HappyPatient submission readiness
 
-**Revision:** 8 December 2026, Asia/Almaty  
+**Revision:** 9 December 2026, Asia/Almaty  
 **Course and group:** SOE 202, 02-P  
 **Documentation working branch:** chore/final-exam-cleanup
 
@@ -37,7 +37,7 @@ Use `export/Project 1 documentation - 02-P.pdf` for the documentation submission
 
 ## Submitted service and video links
 
-- [Project presentation video](https://youtu.be/XwNhVQFMreU)
+- [Project presentation video](https://youtu.be/5mubVBDwuus)
 - [P1 usability test recording](https://youtu.be/oUaJFfbs3Ao)
 - [Supabase project service endpoint](https://ybgdrmbtkabymbhczqhc.supabase.co) (not a database connection string or administration page)
 

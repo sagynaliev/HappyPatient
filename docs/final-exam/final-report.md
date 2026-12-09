@@ -3,7 +3,7 @@
 **Course:** SOE 202 Introduction to Software Engineering and Process  
 **Project:** Project 1 HappyPatient  
 **Practice group:** 02-P  
-**Documentation revision:** 8 December 2026 (Asia/Almaty)
+**Documentation revision:** 9 December 2026 (Asia/Almaty)
 
 HappyPatient connects patients with doctors and supports appointment booking, clinical records and clinic operations. This report presents the requirements, implemented features, architecture, data model, UI design, development, testing and maintenance plan.
 
@@ -14,7 +14,7 @@ HappyPatient connects patients with doctors and supports appointment booking, cl
 | Zhanasyl Bekmurat | Backend implementation and verification |
 | Nurzhan Mazhenov | Backend functionality and data handling |
 
-**Project presentation video:** [Watch the HappyPatient project presentation](https://youtu.be/XwNhVQFMreU)  
+**Project presentation video:** [Watch the HappyPatient project presentation](https://youtu.be/5mubVBDwuus)  
 **Usability test recording:** [Watch the moderated P1 usability session](https://youtu.be/oUaJFfbs3Ao)  
 **Working application:** [Open HappyPatient](https://happypatient-f.onrender.com)  
 **Repository:** [HappyPatient on GitHub](https://github.com/sagynaliev/HappyPatient)  
@@ -957,7 +957,7 @@ To enable the classroom/Manager platform-time control, leave `TIME_CONTROL` unse
 - **Application:** [HappyPatient](https://happypatient-f.onrender.com).
 - **API:** [HappyPatient backend](https://happypatient.onrender.com/api).
 - **Supabase project endpoint:** [Open the supplied Supabase project URL](https://ybgdrmbtkabymbhczqhc.supabase.co). This HTTPS service endpoint identifies the Supabase project; it is not a PostgreSQL connection string or a public database-administration page. Local setup still requires a separately configured `DATABASE_URL`.
-- **Project presentation:** [Watch the system demonstration and project presentation](https://youtu.be/XwNhVQFMreU).
+- **Project presentation:** [Watch the system demonstration and project presentation](https://youtu.be/5mubVBDwuus).
 - **Human usability recording:** [Watch the P1 moderated session](https://youtu.be/oUaJFfbs3Ao); findings and assistance are described in section 5.4.
 
 The service and video links are provided by the project team. Database credentials and connection strings are not included in the submission.

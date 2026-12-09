@@ -1,7 +1,7 @@
 {
   "pdf_pages": 69,
-  "pdf_bytes": 4110860,
-  "docx_bytes": 3536998,
+  "pdf_bytes": 4110861,
+  "docx_bytes": 3536997,
   "docx_paragraphs": 945,
   "docx_tables": 15,
   "docx_images": 31,
@@ -18,7 +18,7 @@
     "8. Maintenance": 67,
     "Appendix A Evidence and remaining limitations": 69
   },
-  "source_sha256": "8e8aee7f885f4aa2ce4b8a1bb18c5a89e440344a56aa47c12c820db050fe047f",
+  "source_sha256": "5a1f4fb96e00320ca371674041589b03478cdd436961cc5ce86c7749490d29ca",
   "code_blocks_preserved": 4,
   "substantive_text_pt": 12
 }
