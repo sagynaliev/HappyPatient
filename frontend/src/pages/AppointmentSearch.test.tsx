@@ -63,7 +63,7 @@ describe("doctor visits by date", () => {
     ] } as never);
     render(<MemoryRouter><DoctorVisitsPage /></MemoryRouter>);
     await screen.findByRole("button", { name: /Upcoming/ });
-    fireEvent.change(screen.getByLabelText("Visits on a date"), { target: { value: "2099-05-10" } });
+    fireEvent.change(screen.getByLabelText("Patient visits on a date"), { target: { value: "2099-05-10" } });
     await waitFor(() => expect(screen.queryByText("Other Day")).toBeNull());
     const order = () => screen.getAllByText(/Patient$/).map((node) => node.textContent);
     expect(order()).toEqual(["Early Patient", "Late Patient"]);

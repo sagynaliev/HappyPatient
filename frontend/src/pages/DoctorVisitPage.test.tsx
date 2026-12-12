@@ -23,7 +23,7 @@ describe("doctor visit page", () => {
   it("shows patient and visit details with notes locked until check-in", async () => {
     renderPage();
     expect(await screen.findByRole("heading", { name: "Jamie Patient", level: 1 })).toBeTruthy();
-    expect(screen.getByText("Visit · HP-ABCDEFGH")).toBeTruthy();
+    expect(screen.getByText("Patient visit · HP-ABCDEFGH")).toBeTruthy();
     expect(screen.getByText("jamie@example.test")).toBeTruthy();
     expect(screen.getByText("Headache")).toBeTruthy();
     expect(screen.getByText(/Notes for this visit open after it starts/)).toBeTruthy();

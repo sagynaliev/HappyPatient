@@ -110,19 +110,29 @@ export default function DoctorVisitPage() {
       ? "Notes for this visit open after it starts and the patient checks in. Earlier records are under Earlier visits."
       : "";
 
+  const statusBadge = {
+    booked: { label: "Booked", className: "is-booked" },
+    arrived: { label: "Checked in", className: "is-arrived" },
+    free: { label: "Free", className: "is-free" },
+    blocked: { label: "Blocked", className: "is-blocked" }
+  } as const;
+  const badge = statusBadge[kind];
+
   return (
     <div className="dw-page dw-visit-page">
-      <BreadcrumbLabel id="patientVisit" label={slot.patient ? `${patientName(slot)} · ${reference(slot.id)}` : `Visit · ${reference(slot.id)}`} />
+      <BreadcrumbLabel id="patientVisit" label={slot.patient ? `${patientName(slot)} · ${reference(slot.id)}` : `Patient visit · ${reference(slot.id)}`} />
       <header className="dw-card dw-visit-header">
         <div className="dw-visit-top">
           <span className="dw-avatar is-large" aria-hidden="true">{initials}</span>
           <div className="dw-visit-who">
-            <p className="dw-eyebrow">Visit · {reference(slot.id)}</p>
+            <p className="dw-eyebrow">Patient visit · {reference(slot.id)}</p>
             <h1>{slot.patient ? patientName(slot) : "No patient"}</h1>
             <span>{slot.patient?.email ?? "Email not available"}</span>
           </div>
         <div className="dw-visit-actions">
-          <span className={`dw-pill is-${kind}`}>{statusText[kind]}</span>
+          <span className={`dw-status-badge ${badge.className}`}>
+            <span className="dw-status-badge-label">{badge.label}</span>
+          </span>
           {canCancel && !cancelling && <button type="button" className="dw-mini is-danger" onClick={() => {setVisitFeedback(null);setCancelling(true);}}>Cancel visit</button>}
         </div>
         </div>
@@ -139,7 +149,7 @@ export default function DoctorVisitPage() {
           <section className="dw-info-group is-history" aria-label="With you">
             <h2>With you</h2>
             <dl>
-              <div><Icon name="users" size={18} /><dt>Visits</dt><dd>{history.length}</dd></div>
+              <div><Icon name="users" size={18} /><dt>Patient visits</dt><dd>{history.length}</dd></div>
               <div><Icon name="clock" size={18} /><dt>Last visit</dt><dd>{past.length ? shortDay(past[past.length - 1].startAt) : "First visit"}</dd></div>
               <div><Icon name="calendar" size={18} /><dt>Next visit</dt><dd>{next ? `${next.id === slot.id ? "This visit · " : ""}${shortDay(next.startAt)}, ${clock(next.startAt)}` : "None booked"}</dd></div>
             </dl>

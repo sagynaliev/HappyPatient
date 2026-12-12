@@ -69,18 +69,45 @@ export default function Schedule() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { doctorId } = useParams();
   const rescheduleId = searchParams.get("reschedule");
-  const [rescheduleFrom, setRescheduleFrom] = useState<{ startAt: string; endAt: string; visitPurpose?: string | null } | null>(null);
+  const [rescheduleFrom, setRescheduleFrom] = useState<{
+    startAt: string;
+    endAt: string;
+    visitPurpose?: string | null;
+    consultationType?: string | null;
+    consultationPriceKzt?: number | null;
+    consultationRuleId?: string | null;
+    place?: { office: string | null; city: string | null; clinicName: string | null; streetAddress: string | null; officeNumber: string | null } | null;
+    bookedAt?: string | null;
+  } | null>(null);
+  const [rescheduleLoading, setRescheduleLoading] = useState(Boolean(rescheduleId));
+  const [rescheduleError, setRescheduleError] = useState("");
+  const [rescheduleRetry, setRescheduleRetry] = useState(0);
   useEffect(() => {
-    if (!rescheduleId) { setRescheduleFrom(null); return; }
+    setRescheduleFrom(null);
+    setRescheduleError("");
+    if (!rescheduleId) { setRescheduleLoading(false); return; }
     let active = true;
+    setRescheduleLoading(true);
     authApi.myAppointments().then(({ appointments }) => {
-      const current = appointments.find((item) => item.id === rescheduleId && item.status === "BOOKED");
-      if (!active || !current) return;
-      setRescheduleFrom({ startAt: current.startAt, endAt: current.endAt, visitPurpose: current.visitPurpose });
-      setVisitPurpose((value) => value || current.visitPurpose || "");
-    }).catch(() => undefined);
+      if (!active) return;
+      const current = appointments.find(item => item.id === rescheduleId && item.status === "BOOKED" && item.doctor.id === doctorId && Date.parse(item.startAt) > Date.now());
+      if (!current) throw new Error("This appointment is no longer available to reschedule.");
+      setRescheduleFrom({
+        startAt: current.startAt,
+        endAt: current.endAt,
+        visitPurpose: current.visitPurpose,
+        consultationType: current.consultationType,
+        consultationPriceKzt: current.consultationPriceKzt,
+        consultationRuleId: current.consultationRuleId,
+        place: current.place,
+        bookedAt: current.bookedAt,
+      });
+      setVisitPurpose(current.visitPurpose || "");
+    }).catch(() => {
+      if (active) setRescheduleError("Unable to load the original appointment. Your booking has not been changed.");
+    }).finally(() => { if (active) setRescheduleLoading(false); });
     return () => { active = false; };
-  }, [rescheduleId]);
+  }, [rescheduleId, doctorId, rescheduleRetry]);
   const isDoctor = user?.role === "DOCTOR";
   const routeState = location.state as {
     doctorName?: string;
@@ -96,7 +123,10 @@ export default function Schedule() {
   const doctorMeta = routeState ?? null;
   const selectedSlotId = routeState?.selectedSlotId || searchParams.get("slot") || undefined;
   const requestedDate = searchParams.get("date");
+  const requestedChannel = searchParams.get("channel");
   const initialDate = requestedDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) ? requestedDate : today();
+  // URL is the single source of truth for channel
+  const channel = (requestedChannel === "online" ? "online" : "in-person") as ConsultationChannel;
   const [doctor, setDoctor] = useState<DoctorProfile | null>(null);
   const [office, setOffice] = useState("");
   const [date, setDate] = useState(initialDate);
@@ -107,10 +137,13 @@ export default function Schedule() {
   const [startTime, setStartTime] = useState("09:00");
   const [endTime, setEndTime] = useState("17:00");
   const [slots, setSlots] = useState<ScheduleSlot[]>([]);
-  const [selected, setSelected] = useState<ScheduleSlot | null>(null);
+  const [managedSelection, setSelected] = useState<ScheduleSlot | null>(null);
+  // Patient selection follows the URL, including browser Back/Forward between dates.
+  const selected = isDoctor ? managedSelection : slots.find(slot =>
+    slot.id === selectedSlotId && slot.status === "FREE" && Date.parse(slot.startAt) > Date.now(),
+  ) ?? null;
   const [patientId, setPatientId] = useState("");
   const [visitPurpose, setVisitPurpose] = useState("");
-  const [channel, setChannel] = useState<ConsultationChannel>("in-person");
   const [slotDetailsLoading, setSlotDetailsLoading] = useState(false);
   const [slotError, setSlotError] = useState("");
   const [slotMessage, setSlotMessage] = useState("");
@@ -127,12 +160,14 @@ export default function Schedule() {
     purpose: string;
     slot: ScheduleSlot;
     reference: string;
+    fee?: string;
+    office?: string;
+    consultationType?: string;
   } | null>(null);
   const refreshRequest = useRef(0);
   const slotDetailsRequest = useRef(0);
   const availabilityTriggerRef = useRef<HTMLButtonElement>(null);
   const bookingInFlight = useRef(false);
-  const initialSelectionApplied = useRef(false);
   const statusLabel = (status: ScheduleSlot["status"]) => {
     switch (status) {
       case "FREE": return "Free";
@@ -141,7 +176,12 @@ export default function Schedule() {
       default: return status;
     }
   };
-  function clearSlotSelection() {
+  function clearSlotSelection(clearPatientUrl = false) {
+    if (clearPatientUrl && !isDoctor) setSearchParams(current => {
+      const next = new URLSearchParams(current);
+      next.delete("slot");
+      return next;
+    }, { replace: true });
     slotDetailsRequest.current += 1;
     setSelected(null);
     setSlotDetailsLoading(false);
@@ -171,15 +211,7 @@ export default function Schedule() {
       if (requestId !== refreshRequest.current) return;
       if (!isDoctor) setDoctor(results[0].doctor);
       setSlots(results.flatMap((result) => result.slots).sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt)));
-      if (selectedSlotId && !initialSelectionApplied.current) {
-        const requestedSlot = results.flatMap((result) => result.slots).find((slot) => slot.id === selectedSlotId);
-        setSelected(
-          requestedSlot?.status === "FREE" && Date.parse(requestedSlot.startAt) > Date.now()
-            ? requestedSlot
-            : null,
-        );
-        initialSelectionApplied.current = true;
-      }
+
     } catch (err) {
       if (requestId === refreshRequest.current) {
         setError(err instanceof Error ? err.message : "Unable to load this schedule.");
@@ -188,6 +220,12 @@ export default function Schedule() {
       if (requestId === refreshRequest.current) setLoading(false);
     }
   }, [date, doctorId, isDoctor, scheduleView, selectedSlotId]);
+
+  useEffect(() => {
+    if (!isDoctor && routeState?.selectedSlotId && !searchParams.has("slot")) {
+      setSearchParams(current => { const next = new URLSearchParams(current); next.set("slot", routeState.selectedSlotId!); return next; }, { replace: true });
+    }
+  }, [isDoctor, routeState?.selectedSlotId, searchParams, setSearchParams]);
 
   useEffect(() => {
     if (requestedDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate)) {
@@ -201,7 +239,6 @@ export default function Schedule() {
   }, [searchParams]);
 
   useEffect(() => {
-    initialSelectionApplied.current = false;
     clearSlotSelection();
   }, [doctorId]);
 
@@ -307,10 +344,10 @@ export default function Schedule() {
 
   async function bookSelectedSlot(event: FormEvent) {
     event.preventDefault();
-    if (bookingInFlight.current || !doctorId || !selected) return;
+    if (bookingInFlight.current || !doctorId || !selected || (rescheduleId && (rescheduleLoading || !rescheduleFrom))) return;
     if (selected.status !== "FREE" || Date.parse(selected.startAt) <= Date.now()) {
       setError("That time is no longer available. Choose another available time.");
-      clearSlotSelection();
+      clearSlotSelection(true);
       return;
     }
     setError("");
@@ -325,13 +362,22 @@ export default function Schedule() {
       notifyNotificationsChanged();
       setSlots((current) => current.map((slot) => slot.id === selected.id ? { ...slot, ...result.slot } : slot));
       const chosenTime = `${displayTime(selected.startAt)} – ${displayTime(selected.endAt)}`;
+      const bookedSlot = result.slot;
+      const fee = bookedSlot.consultationPriceKzt !== undefined && bookedSlot.consultationPriceKzt !== null
+        ? `${bookedSlot.consultationPriceKzt.toLocaleString()} KZT`
+        : undefined;
+      const place = bookedSlot.place;
+      const office = place ? [place.clinicName, place.streetAddress, place.city, place.officeNumber].filter(Boolean).join(", ") : "";
       setBookingSuccess({
         doctorName: doctorName,
         date: new Date(`${date}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
         time: chosenTime,
-        purpose: visitPurpose.trim(),
-        slot: result.slot,
-        reference: result.reference ?? result.slot.id,
+        purpose: bookedSlot.visitPurpose ?? (rescheduleFrom ? rescheduleFrom.visitPurpose || "" : visitPurpose.trim()),
+        slot: bookedSlot,
+        reference: result.reference ?? bookedSlot.id,
+        fee,
+        office: office || undefined,
+        consultationType: bookedSlot.consultationType ?? channel,
       });
       clearSlotSelection();
       setMessage("Appointment booked.");
@@ -339,7 +385,7 @@ export default function Schedule() {
     } catch (err) {
       if (typeof err === "object" && err !== null && "status" in err && err.status === 409) {
         setError("That time is no longer available. Choose another available time.");
-        clearSlotSelection();
+        clearSlotSelection(true);
       } else {
         setError(err instanceof Error ? err.message : "Unable to book this slot.");
       }
@@ -388,19 +434,38 @@ export default function Schedule() {
     void refresh();
   }, [refresh]);
 
+  const handleChannelChange = useCallback((newChannel: ConsultationChannel) => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set("channel", newChannel);
+      return next;
+    });
+  }, [setSearchParams]);
+
+  if (!isDoctor && user && rescheduleId && (rescheduleLoading || !rescheduleFrom)) {
+    return <main className="bk-page"><div className="bk-container"><section className="bk-card">
+      <h1>Change your appointment</h1>
+      {rescheduleLoading ? <p role="status">Loading the original appointment…</p> : <>
+        <p role="alert">{rescheduleError}</p>
+        <button type="button" className="button" onClick={() => setRescheduleRetry(value => value + 1)}>Retry original appointment</button>
+      </>}
+      <Link to="/appointments" className="button button-outline">Back to My appointments</Link>
+    </section></div></main>;
+  }
+
   if (!isDoctor && user && doctorId && doctor) {
     return (
       <PatientBookingFlow
         doctor={doctor}
         doctorName={doctorName}
         consultationFee={routeState?.consultationFee}
-        onChannelChange={setChannel}
+        onChannelChange={handleChannelChange}
+        channel={channel}
         patient={user}
         date={date}
         onDateChange={(nextDate) => {
           setDate(nextDate);
           clearSlotSelection();
-          initialSelectionApplied.current = true;
           setSearchParams((current) => {
             const next = new URLSearchParams(current);
             next.set("date", nextDate);
@@ -753,7 +818,7 @@ export default function Schedule() {
             <aside className="slot-detail" aria-live="polite">
               <div className="panel-title">
                 <h2>Book appointment</h2>
-                <button className="text-link" onClick={clearSlotSelection} aria-label="Close booking form">Close</button>
+                <button className="text-link" onClick={() => clearSlotSelection(true)} aria-label="Close booking form">Close</button>
               </div>
 
               <div className="booking-summary">

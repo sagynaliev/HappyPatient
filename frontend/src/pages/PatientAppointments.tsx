@@ -7,6 +7,7 @@ import { MiniCalendar } from "../components/MiniCalendar";
 import { Icon } from "../components/Icons";
 import { VisitCostData, VisitPriceReceipt } from "../components/VisitPriceReceipt";
 import { ActionFeedback } from "../components/ActionFeedback";
+import { AppointmentSummary } from "../components/AppointmentSummary";
 import "../styles/patientAppointments.css";
 
 type AppointmentTab = "upcoming" | "past" | "cancelled";
@@ -160,11 +161,21 @@ function AppointmentCard({
         {pendingCancel&&<div className="pa-cancel-pending" role="status"><Icon name="info" size={18}/><span>Cancellation queued. Undo within 10 seconds to keep this appointment.</span><button type="button" className="button button-outline" onClick={onUndoCancel}>Undo</button></div>}
         {actionFeedback && <ActionFeedback variant={actionFeedback.variant}>{actionFeedback.message}</ActionFeedback>}
         <section id={`pa-details-${appointment.id}`} className="pa-inline-details" hidden={!expanded} aria-label={`Details for ${appointment.doctor.name}`}>
-          <dl className="pa-detail-list">
-            <div><dt>Visit purpose</dt><dd>{appointment.visitPurpose || "Not provided"}</dd></div>
-            {appointment.consultationType && <div><dt>Consultation</dt><dd>{consultationLabel(appointment.consultationType)}</dd></div>}
-            <div><dt>Booking ID</dt><dd>{appointment.reference || appointment.id}</dd></div>
-          </dl>
+          <AppointmentSummary
+            doctorName={appointment.doctor.name}
+            specialty={appointment.doctor.specialty}
+            slot={{
+              startAt: appointment.startAt,
+              endAt: appointment.endAt,
+              status: appointment.status,
+              consultationType: appointment.consultationType,
+              place: appointment.place,
+            }}
+            reference={appointment.reference || appointment.id}
+            purpose={appointment.visitPurpose ?? undefined}
+            fee={appointment.consultationPriceKzt !== undefined && appointment.consultationPriceKzt !== null ? `${appointment.consultationPriceKzt.toLocaleString()} KZT` : !appointment.bookedAt && appointment.doctor.consultationFee !== null ? `${appointment.doctor.consultationFee.toLocaleString()} KZT` : undefined}
+            consultationType={appointment.consultationType ?? undefined}
+          />
           <VisitCost slotId={appointment.id} visible={expanded} />
           <div className="pa-detail-actions">
             {appointment.status === "OCCUPIED" && <button className="button" type="button" onClick={() => onViewReceipt(appointment)}>View receipt</button>}

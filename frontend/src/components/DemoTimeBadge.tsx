@@ -32,7 +32,7 @@ export function DemoTimeBadge() {
     <div className="demo-time-badge" role="status">
       <Icon name="clock" size={16} />
       <span><strong>Demo time</strong> {formatInClinic(new Date(), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })} · {formatOffset(offset)}</span>
-      {user?.role === "MANAGER" && <Link to="/manager/time">Change</Link>}
+      {user?.role === "MANAGER" && <Link to="/manager/dashboard?tab=time">Change</Link>}
     </div>
   );
 }

@@ -72,13 +72,13 @@ export default function DoctorVisitsPage() {
   return (
     <div className="dw-page">
       <header className="dw-head">
-        <div><h1>Visits</h1><p>Your patients by day. Open a visit to see details and write notes.</p></div>
+        <div><h1>Patient visits</h1><p>Your patients by day. Open a visit to see details and write notes.</p></div>
         <div className="dw-head-actions"><Link className="dw-mini" to="/doctor/schedule"><Icon name="calendar" size={16} /> Open schedule</Link></div>
       </header>
 
       {error && <div className="dw-alert" role="alert"><span>{error}</span><button type="button" className="dw-mini" onClick={() => void load()}>Retry</button></div>}
 
-      <section className="dw-card dw-visits" aria-label="Visits">
+      <section className="dw-card dw-visits" aria-label="Patient visits">
         <div className="dw-visits-toolbar">
           <div className="dw-segment" role="group" aria-label="Visit range">
             {(["today", "upcoming", "past"] as Tab[]).map((item) => (
@@ -86,7 +86,7 @@ export default function DoctorVisitsPage() {
             ))}
           </div>
           <div className="dw-visits-tools">
-            <label className="dw-date"><span className="sr-only">Visits on a date</span><input type="date" value={day} onChange={(event) => setDay(event.target.value)} aria-label="Visits on a date" /></label>
+            <label className="dw-date"><span className="sr-only">Patient visits on a date</span><input type="date" value={day} onChange={(event) => setDay(event.target.value)} aria-label="Patient visits on a date" /></label>
             {day && <button type="button" className="dw-mini" onClick={() => setDay("")}>Clear date</button>}
             <label className="dw-order"><span className="sr-only">Sort by date</span><select value={order} onChange={(event) => setOrder(event.target.value as typeof order)} aria-label="Sort by date">
               <option value="auto">{tab === "past" && !day ? "Latest first" : "Earliest first"}</option>

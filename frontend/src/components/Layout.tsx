@@ -6,7 +6,6 @@ import { formatUserDisplayName, getUserInitials } from "../lib/userDisplay";
 import { NotificationBell } from "./NotificationBell";
 import { Icon, IconName } from "./Icons";
 import { Breadcrumbs } from "./Breadcrumbs";
-import { SidebarCard } from "./SidebarCard";
 import { AssistantWidget } from "./AssistantWidget";
 import { DemoTimeBadge } from "./DemoTimeBadge";
 import "../styles/appShell.css";
@@ -39,7 +38,7 @@ const NAV_BY_ROLE: Record<Role, NavItem[]> = {
   DOCTOR: [
     { to: "/doctor/dashboard", label: "Dashboard", icon: "grid" },
     { to: "/doctor/schedule", label: "Schedule", icon: "calendar" },
-    { to: "/doctor/visits", label: "Visits", icon: "users" },
+    { to: "/doctor/visits", label: "Patient visits", icon: "users" },
   ],
   FRONT_DESK: [
     { to: "/front-desk", label: "Front desk", icon: "desk", end: true },
@@ -48,8 +47,6 @@ const NAV_BY_ROLE: Record<Role, NavItem[]> = {
   ],
   MANAGER: [
     { to: "/manager/dashboard", label: "Dashboard", icon: "grid" },
-    { to: "/manager/statistics", label: "Statistics", icon: "chart" },
-    { to: "/manager/time", label: "Demo time", icon: "clock" },
     { to: "/manager/users", label: "Users", icon: "users", section: "People" },
     { to: "/manager/doctors", label: "Doctors", icon: "stethoscope", section: "People" },
     { to: "/manager/appointments", label: "Appointments", icon: "calendar", section: "Visits" },
@@ -117,20 +114,22 @@ function AppShell({ children }: { children: ReactNode }) {
           </Link>
           <button className="hp-icon-button hp-sidebar-close" type="button" aria-label="Close navigation menu" onClick={close}><Icon name="close" /></button>
         </div>
-        <div className="hp-nav-group">
-          <p className="hp-nav-label hp-hide-collapsed">Menu</p>
-          <nav className="hp-nav">
-            <NavLink to="/" end onClick={close} className="hp-nav-link" data-tooltip="Home"><Icon name="home" /><span className="hp-hide-collapsed">Home</span></NavLink>
-            {items.filter((item) => !item.section).map(navLink)}
-          </nav>
-          {sections.map((section) => (
-            <div className="hp-nav-section" key={section}>
-              <p className="hp-nav-label hp-nav-sublabel hp-hide-collapsed">{section}</p>
-              <nav className="hp-nav" aria-label={section}>{items.filter((item) => item.section === section).map(navLink)}</nav>
-            </div>
-          ))}
+        <div className="hp-nav-middle">
+          <div className="hp-nav-group">
+            <p className="hp-nav-label hp-hide-collapsed">Menu</p>
+            <nav className="hp-nav">
+              <NavLink to="/" end onClick={close} className="hp-nav-link" data-tooltip="Home"><Icon name="home" /><span className="hp-hide-collapsed">Home</span></NavLink>
+              {items.filter((item) => !item.section).map(navLink)}
+            </nav>
+            {sections.map((section) => (
+              <div className="hp-nav-section" key={section}>
+                <p className="hp-nav-label hp-nav-sublabel hp-hide-collapsed">{section}</p>
+                <nav className="hp-nav" aria-label={section}>{items.filter((item) => item.section === section).map(navLink)}</nav>
+              </div>
+            ))}
+          </div>
         </div>
-        <div className="hp-nav-group">
+        <div className="hp-nav-group hp-account-group">
           <p className="hp-nav-label hp-hide-collapsed">Account</p>
           <NavLink className="fd-profile-link hp-profile" to="/profile" onClick={close} aria-label={`Profile: ${displayName}`} data-tooltip="Profile">
             <span className="user-chip" aria-hidden="true">{getUserInitials(user.firstName, user.lastName)}</span>
@@ -143,9 +142,6 @@ function AppShell({ children }: { children: ReactNode }) {
             <Icon name="logout" size={20} />
             <span className="hp-hide-collapsed">Sign out</span>
           </button>
-        </div>
-        <div className="hp-sidebar-foot">
-          <SidebarCard role={user.role} collapsed={collapsed} />
         </div>
       </aside>
       <button className="hp-scrim" type="button" tabIndex={-1} aria-hidden="true" onClick={close} />

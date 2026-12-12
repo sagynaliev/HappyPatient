@@ -73,11 +73,27 @@ describe("doctor profile and inline booking", () => {
     expect(screen.getByText(/biography, qualifications, and languages are not included/i)).not.toBeNull();
     expect(screen.getByText("Reviews are not available from the current doctor service.")).not.toBeNull();
 
+    fireEvent.click(screen.getByRole("radio", { name: /In-person/ }));
     fireEvent.click(await screen.findByRole("button", { name: "10:00–10:30, available" }));
     fireEvent.click(screen.getByRole("button", { name: "Book Appointment" }));
 
-    expect(screen.getByTestId("booking-destination").textContent).toBe("/book/doctor-1?step=1&date=2099-05-11&slot=slot-1");
+    expect(screen.getByTestId("booking-destination").textContent).toBe("/book/doctor-1?step=3&channel=in-person&date=2099-05-11&slot=slot-1");
     expect(vi.mocked(api)).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { channel: null, expectedStep: "1" },
+    { channel: "Online", expectedStep: "2" },
+  ])("continues an incomplete profile selection at step $expectedStep without losing the date", async ({ channel, expectedStep }) => {
+    renderProfile();
+    await screen.findByRole("button", { name: "10:00–10:30, available" });
+    if (channel) fireEvent.click(screen.getByRole("radio", { name: /Online/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Book Appointment" }));
+    const query = new URLSearchParams(screen.getByTestId("booking-destination").textContent!.split("?")[1]);
+    expect(query.get("step")).toBe(expectedStep);
+    expect(query.get("date")).toBe("2099-05-11");
+    expect(query.get("channel")).toBe(channel ? "online" : null);
+    expect(query.get("slot")).toBeNull();
   });
 
   it("offers a retry when schedule availability fails", async () => {

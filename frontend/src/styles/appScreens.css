@@ -85,6 +85,7 @@
 .bk-main,
 .bk-side {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: 16px;
 }
@@ -435,13 +436,13 @@
   accent-color: var(--primary);
 }
 
-.bk-review dl {
+.bk-review dl, dl.bk-review {
   display: grid;
   gap: 0;
   margin: 0;
 }
 
-.bk-review dl > div {
+.bk-review dl > div, dl.bk-review > div {
   display: flex;
   min-width: 0;
   justify-content: space-between;
@@ -492,6 +493,60 @@
   font-size: 13px;
 }
 
+/* Sticky action bar at top of booking content */
+.bk-action-bar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 2px 8px #101b3b08;
+  position: sticky;
+  top: 92px;
+  z-index: 10;
+}
+@media (max-width: 1100px) {
+  .bk-action-bar-top { top: 82px; }
+}
+
+.bk-action-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+}
+
+.bk-action-price {
+  font-weight: 800;
+  color: var(--primary);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.bk-action-step-info {
+  color: var(--text-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bk-action-group-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bk-action-group-top .button {
+  min-height: 40px;
+}
+
 .bk-action-form {
   margin: 0;
 }
@@ -499,6 +554,140 @@
 .bk-action-bar .button:disabled {
   opacity: .58;
   cursor: not-allowed;
+}
+
+/* Patient info display as text (not disabled inputs) */
+.bk-patient-info-display {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--page-background);
+}
+
+.bk-info-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bk-info-label {
+  flex: 0 0 140px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bk-info-value {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.bk-info-warning {
+  flex-basis: 100%;
+  color: var(--status-error);
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+/* Step navigation states */
+.bk-vstep.is-unavailable {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.bk-vstep.is-unavailable .bk-vstep-row {
+  cursor: not-allowed;
+}
+
+.bk-vstep.is-upcoming .bk-vstep-row {
+  cursor: pointer;
+}
+
+.bk-vstep.is-upcoming .bk-vstep-row:hover {
+  background: var(--accent);
+  border-radius: 8px;
+}
+
+.bk-vstep-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: background 0.15s ease;
+}
+
+.bk-vstep-row:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.bk-vstep-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--text-secondary);
+  background: var(--page-background);
+}
+
+.bk-vstep.is-completed .bk-vstep-icon {
+  color: var(--status-success);
+  background: var(--accent);
+}
+
+.bk-vstep.is-current .bk-vstep-icon {
+  color: var(--primary);
+  background: var(--selected-surface);
+}
+
+.bk-vstep-copy {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+
+.bk-vstep-label {
+  color: var(--text-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.bk-vstep-hint {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.bk-vstep.is-unavailable .bk-vstep-label,
+.bk-vstep.is-unavailable .bk-vstep-hint {
+  color: var(--text-secondary);
+}
+
+/* Completed step clickable state */
+.bk-vstep.is-completed .bk-vstep-row:hover {
+  background: var(--accent);
+}
+
+/* Unavailable step visual */
+.bk-vstep.is-unavailable .bk-vstep-icon {
+  color: var(--text-secondary);
+  background: var(--page-background);
+  opacity: 0.6;
 }
 
 .bk-summary {
@@ -697,7 +886,7 @@
     font-size: 13px;
   }
 
-  .bk-review dl > div {
+  .bk-review dl > div, dl.bk-review > div {
     gap: 10px;
   }
 
@@ -720,3 +909,12 @@
 }
 
 .bk-visit-kind { grid-column: 1 / -1; margin: 4px 0 0; color: var(--text-secondary, #5b6684); font-size: 13.5px; }
+
+@media (max-width: 540px) {
+  .bk-action-bar-top { flex-wrap: wrap; gap: 8px; padding: 10px; }
+  .bk-action-summary { flex-basis: 100%; }
+  .bk-action-group-top { width: 100%; gap: 8px; }
+  .bk-action-group-top > .button, .bk-action-form { flex: 1 1 0; min-width: 0; }
+  .bk-action-form .button { width: 100%; }
+  .bk-action-group-top .button { padding: 10px 12px; font-size: 13px; white-space: normal; text-align: center; }
+}

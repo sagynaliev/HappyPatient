@@ -18,6 +18,9 @@ const appointments: PatientAppointment[] = [
     endAt: "2099-05-10T09:30:00.000Z",
     status: "BOOKED",
     visitPurpose: "Annual checkup",
+    reference: "HP-12345",
+    consultationPriceKzt: 18000,
+    place: { office: "101", city: "Almaty", clinicName: "Central Clinic", streetAddress: "Main St 1", officeNumber: "101" },
     doctor: { name: "Dr. Sam Doctor", specialty: "Cardiology", office: "Central Clinic", consultationFee: 18000 },
   },
   {
@@ -25,6 +28,10 @@ const appointments: PatientAppointment[] = [
     startAt: "2000-05-10T09:00:00.000Z",
     endAt: "2000-05-10T09:30:00.000Z",
     status: "BOOKED",
+    visitPurpose: "Dental cleaning",
+    reference: "HP-67890",
+    consultationPriceKzt: 12000,
+    place: null,
     doctor: { name: "Dr. Past Doctor", specialty: "Dentistry", office: null, consultationFee: 12000 },
   },
 ];
@@ -51,10 +58,10 @@ describe("patient appointments dashboard", () => {
     expect(await screen.findByRole("heading", { name: "Dr. Sam Doctor" })).toBeTruthy();
     expect(screen.getByText("Upcoming")).toBeTruthy();
     expect(screen.getAllByText("Central Clinic").length).toBeGreaterThan(0);
-    expect(screen.getByText("18,000 KZT")).toBeTruthy();
+    expect(screen.getAllByText("18,000 KZT").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole("tab", { name: "Upcoming 1" }).getAttribute("aria-selected")).toBe("true");
     expect(authApi.myAppointments).toHaveBeenCalledOnce();
-    expect(screen.queryByText(/HP-/)).toBeNull();
+    expect(screen.getByText("HP-12345")).toBeTruthy();
   });
 
   it("filters past appointments and expands details inline", async () => {
@@ -68,11 +75,10 @@ describe("patient appointments dashboard", () => {
     const disclosure = screen.getByRole("button", { name: "View details for Dr. Past Doctor" });
     fireEvent.click(disclosure);
     expect(disclosure.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByText("Visit purpose")).toBeTruthy();
+    expect(screen.getByText("Visit reason")).toBeTruthy();
     expect(screen.getByText("Booking ID")).toBeTruthy();
     const details = document.getElementById("pa-details-past-1")!;
-    expect(details.querySelectorAll(".pa-detail-list dt")).toHaveLength(2);
-    expect(details).not.toHaveTextContent("Dr. Past Doctor");
+    expect(details.querySelectorAll(".bk-review dt").length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

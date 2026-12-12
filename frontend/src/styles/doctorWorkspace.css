@@ -34,6 +34,40 @@
 .dw-pill.is-arrived { background: #e3f7ee; color: #0f7a57; }
 .dw-pill.is-free { background: #f1f2f5; color: #5a6687; }
 .dw-pill.is-blocked { background: #fdf3e6; color: #b45309; }
+
+/* Prominent status badge for visit page */
+.dw-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.dw-status-badge .dw-status-badge-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dw-status-badge.is-booked {
+  background: var(--accent);
+  color: var(--primary-deep);
+}
+.dw-status-badge.is-arrived {
+  background: #e3f7ee;
+  color: #0f7a57;
+}
+.dw-status-badge.is-free {
+  background: #f1f2f5;
+  color: #5a6687;
+}
+.dw-status-badge.is-blocked {
+  background: #fdf3e6;
+  color: #b45309;
+}
+
 .dw-avatar { display: grid; flex: 0 0 38px; width: 38px; height: 38px; place-items: center; border-radius: 50%; background: var(--accent); color: var(--primary-deep); font-size: 13px; font-weight: 600; }
 .dw-avatar.is-empty { background: #f1f2f5; color: #8a93a8; }
 .dw-avatar.is-large { flex-basis: 56px; width: 56px; height: 56px; font-size: 18px; }
@@ -87,7 +121,7 @@
 .dw-times span { position: absolute; right: 10px; transform: translateY(-50%); color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
 .dw-times span:first-child { transform: none; }
 .dw-column { position: relative; border-left: 1px solid var(--border); }
-.dw-column.is-today { background: #fbfcff; }
+.dw-column.is-today { background: var(--accent); }
 .dw-line { position: absolute; right: 0; left: 0; border-top: 1px dashed #eef1f8; }
 .dw-line.is-hour { border-top: 1px solid #e8ecf6; }
 .dw-now { position: absolute; right: 0; left: 0; z-index: 2; border-top: 2px solid #f0627a; }

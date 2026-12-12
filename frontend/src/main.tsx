@@ -18,7 +18,6 @@ const AdminLayout = lazy(() => import("./pages/AdminLayout"));
 const AdminUsersPage = lazy(() => import("./pages/AdminUsersPage"));
 const AdminDoctorsPage = lazy(() => import("./pages/AdminDoctorsPage"));
 const AdminAppointmentsPage = lazy(() => import("./pages/AdminAppointmentsPage"));
-const AdminTimePage = lazy(() => import("./pages/AdminTimePage"));
 const AdminOperationsPage = lazy(() => import("./pages/AdminOperationsPage"));
 const DoctorRegistrationPage = lazy(() => import("./pages/DoctorRegistrationPage"));
 const DoctorApplicationPage = lazy(() => import("./pages/DoctorApplicationPage"));
@@ -73,11 +72,11 @@ void syncAppClock().finally(() => createRoot(document.getElementById("root")!).r
                 <Route path="users" element={<AdminUsersPage />} />
                 <Route path="doctors" element={<AdminDoctorsPage />} />
                 <Route path="appointments" element={<AdminAppointmentsPage />} />
-                <Route path="reports" element={<Navigate to="/manager/statistics" replace />} />
+                <Route path="reports" element={<Navigate to="/manager/dashboard?tab=statistics" replace />} />
                 <Route path="pricing" element={<AdminOperationsPage view="pricing" />} />
-                <Route path="statistics" element={<AdminOperationsPage view="statistics" />} />
-                <Route path="reference-data" element={<AdminOperationsPage view="reference" />} />
-                <Route path="time" element={<AdminTimePage />} />
+                <Route path="statistics" element={<Navigate to="/manager/dashboard?tab=statistics" replace />} />
+                <Route path="reference-data" element={<Navigate to="/manager/dashboard?tab=statistics" replace />} />
+                <Route path="time" element={<Navigate to="/manager/dashboard?tab=time" replace />} />
               </Route>
             </Route>
             </Route>

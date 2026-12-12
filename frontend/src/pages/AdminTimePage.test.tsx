@@ -23,7 +23,7 @@ describe('Manager time controls', () => {
     fireEvent.click(screen.getByRole('button', { name: /\+10 min/ }));
     expect(await screen.findByText(/Time moved \+10 min/)).toBeInTheDocument();
     expect(mocks.api).toHaveBeenCalledWith('/manager/time', expect.objectContaining({ body: JSON.stringify({ offsetMinutes: 10 }) }));
-    expect(screen.getByRole('link', { name: 'Change' })).toHaveAttribute('href', '/manager/time');
+    expect(screen.getByRole('link', { name: 'Change' })).toHaveAttribute('href', '/manager/dashboard?tab=time');
     fireEvent.click(screen.getByRole('button', { name: /Reset to real time/ }));
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Change' })).toBeNull());
     expect(mocks.api).toHaveBeenLastCalledWith('/manager/time', expect.objectContaining({ body: JSON.stringify({ offsetMinutes: 0 }) }));

@@ -13,6 +13,13 @@ beforeEach(() => {
   createObjectURL.mockReset().mockReturnValue("blob:qualification-preview");
   revokeObjectURL.mockReset();
   vi.stubGlobal("fetch", mockFetch);
+  // Isolate browser storage from Node's optional native Web Storage global.
+  const storage = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => { storage.set(key, value); },
+    removeItem: (key: string) => { storage.delete(key); },
+  });
   // jsdom has no native PDF viewer or blob URL implementation. Keep the real
   // dialog and assert its observable elements, with only these browser APIs stubbed.
   vi.stubGlobal("URL", class extends URL {

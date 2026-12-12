@@ -86,17 +86,27 @@ export default function ScheduleMatrix({
       ) : (
         <div className="schedule-matrix-scroll" tabIndex={0} role="region" aria-label="Weekly schedule matrix. Scroll horizontally to see all days.">
           <table className="schedule-matrix-table">
+            <colgroup>
+              <col style={{ width: '58px' }} />
+              {dates.map((day) => (
+                <col key={day} className={day === today ? "is-today" : ""} style={{ width: '12.5%' }} />
+              ))}
+            </colgroup>
             <thead><tr>
               <th scope="col">Time</th>
-              {dates.map((day) => (
-                <th className={day === today ? "is-today" : ""} scope="col" key={day}>
-                  <span className="sr-only">{weekDateLabel(day)}{day === today ? ", today" : ""}</span>
-                  <span className="schedule-matrix-day" aria-hidden="true">
-                    <span className="schedule-matrix-dow">{weekDateLabel(day).split(" ")[0]}</span>
-                    <span className="schedule-matrix-daynum">{weekDateLabel(day).split(" ")[1]}</span>
-                  </span>
-                </th>
-              ))}
+              {dates.map((day) => {
+                const isToday = day === today;
+                return (
+                  <th className={isToday ? "is-today" : ""} scope="col" key={day}>
+                    {isToday && <span className="schedule-matrix-today-label">Today</span>}
+                    <span className="sr-only">{weekDateLabel(day)}{isToday ? ", today" : ""}</span>
+                    <span className="schedule-matrix-day" aria-hidden="true">
+                      <span className="schedule-matrix-dow">{weekDateLabel(day).split(" ")[0]}</span>
+                      <span className="schedule-matrix-daynum">{weekDateLabel(day).split(" ")[1]}</span>
+                    </span>
+                  </th>
+                );
+              })}
             </tr></thead>
             <tbody>
             {times.map((time) => (

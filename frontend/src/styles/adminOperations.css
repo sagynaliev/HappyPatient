@@ -408,3 +408,10 @@ button.ad-site-link { padding: 0; border: 0; background: none; font: inherit; fo
 .ad-preview-length button { min-height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: #fff; color: var(--text-secondary); font: inherit; font-size: 13px; cursor: pointer; }
 .ad-preview-length button[aria-pressed="true"] { border-color: var(--primary); background: var(--accent); color: var(--primary-deep); font-weight: 600; }
 .ad-preview-card .pa-cost-breakdown { margin-top: 0; }
+
+/* Dashboard tabs reuse the operations layout after consolidating statistics and time. */
+.ad-manager-dashboard > [role="tabpanel"]:not([hidden]) { display: grid; gap: 20px; min-width: 0; }
+.ad-manager-dashboard .ad-tabs { max-width: 100%; }
+.ad-manager-dashboard .ad-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.ad-manager-dashboard .ad-tabs button[aria-selected="true"] { background: var(--primary); color: #fff; box-shadow: var(--shadow-card); }
+.ad-manager-dashboard .ad-tabs button:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }

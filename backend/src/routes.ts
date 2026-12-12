@@ -544,7 +544,7 @@ router.post('/doctors/:doctorId/schedule/:slotId/book', requireAuth, requireRole
   if (booked.count === 0) return res.status(409).json({ error: 'This slot is no longer available.' });
   const slot = await prisma.scheduleSlot.findFirst({
     where: { id: slotId, doctorId: doctor.id },
-    select: { id: true, startAt: true, endAt: true, status: true, visitPurpose: true, consultationType: true, updatedAt: true },
+    select: { id: true, startAt: true, endAt: true, status: true, visitPurpose: true, consultationType: true, updatedAt: true, bookedAt: true, consultationPriceKzt: true, consultationRuleId: true, place: true },
   });
   if (slot) {
     void recordAppointmentNotification({
@@ -611,7 +611,7 @@ router.post('/appointments/:slotId/reschedule', requireAuth, requireRole(Role.PA
     if (error instanceof AppointmentChangedError) return res.status(409).json({ error: 'This appointment changed while it was being updated. Refresh and try again.' });
     throw error;
   }
-  const slot = await prisma.scheduleSlot.findFirst({ where: { id: newSlotId, doctorId: old.doctorId }, select: { id: true, startAt: true, endAt: true, status: true, visitPurpose: true, updatedAt: true } });
+  const slot = await prisma.scheduleSlot.findFirst({ where: { id: newSlotId, doctorId: old.doctorId }, select: { id: true, startAt: true, endAt: true, status: true, visitPurpose: true, consultationType: true, updatedAt: true, bookedAt: true, consultationPriceKzt: true, consultationRuleId: true, place: true } });
   const doctorName = `Dr. ${old.doctor.user.firstName} ${old.doctor.user.lastName}`;
   void recordAppointmentNotification({ slotId: old.id, userId: req.user!.id, email: req.user!.email, event: 'CANCELLED', occurrenceId: old.updatedAt?.toISOString(), reference: appointmentReference(old.id), doctor: doctorName, startAt: old.startAt, endAt: old.endAt, office: old.doctor.office, doctorUserId: old.doctor.userId, reason }).catch(() => undefined);
   if (slot) void recordAppointmentNotification({ slotId: slot.id, userId: req.user!.id, email: req.user!.email, event: 'BOOKED', occurrenceId: slot.updatedAt?.toISOString(), reference: appointmentReference(slot.id), doctor: doctorName, startAt: slot.startAt, endAt: slot.endAt, office: old.doctor.office, doctorUserId: old.doctor.userId }).catch(() => undefined);

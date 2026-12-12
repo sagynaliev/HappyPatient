@@ -72,7 +72,12 @@ export default function DoctorSchedulePage() {
   }, []);
 
   useEffect(() => { void load(); return () => { request.current += 1; }; }, [load]);
-  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(timer); }, []);
+  useEffect(() => {
+    const updateNow = () => setNow(Date.now());
+    const timer = window.setInterval(updateNow, 60_000);
+    window.addEventListener("hp:clock-change", updateNow);
+    return () => { window.clearInterval(timer); window.removeEventListener("hp:clock-change", updateNow); };
+  }, []);
 
   const days = view === "week" ? weekOf(selectedDay) : [selectedDay];
   const visible = useMemo(() => slots.filter((slot) => days.includes(dayKey(slot.startAt))), [slots, days.join()]);
@@ -236,11 +241,15 @@ export default function DoctorSchedulePage() {
             <div className="dw-grid-scroll" ref={gridRef}>
               <div className="dw-grid" style={{ gridTemplateColumns: `64px repeat(${days.length}, minmax(${view === "week" ? 104 : 180}px, 1fr))` }}>
                 <div className="dw-corner" />
-                {days.map((key, index) => (
-                  <button type="button" key={key} className={`dw-day-head${key === today ? " is-today" : ""}${key === selectedDay ? " is-selected" : ""}`} onClick={() => selectDay(key)}>
-                    <span>{WEEKDAYS[view === "week" ? index : (new Date(`${key}T00:00:00Z`).getUTCDay() + 6) % 7]}</span><strong>{formatDayKey(key, { day: "numeric" })}</strong>
-                  </button>
-                ))}
+                {days.map((key, index) => {
+                    const weekdayIndex = view === "week" ? index : (new Date(`${key}T00:00:00Z`).getUTCDay() + 6) % 7;
+                    const isToday = key === today;
+                    return (
+                      <button type="button" key={key} className={`dw-day-head${isToday ? " is-today" : ""}${key === selectedDay ? " is-selected" : ""}`} onClick={() => selectDay(key)}>
+                        <span>{isToday ? "Today" : WEEKDAYS[weekdayIndex]}</span><strong>{formatDayKey(key, { day: "numeric" })}</strong>
+                      </button>
+                    );
+                  })}
                 <div className="dw-times" style={{ height: rows.length * ROW_HEIGHT }}>
                   {rows.map((minute) => minute % 60 === 0 && <span key={minute} style={{ top: top(minute) }}>{`${String(minute / 60).padStart(2, "0")}:00`}</span>)}
                 </div>

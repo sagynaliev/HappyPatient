@@ -1,9 +1,19 @@
 /* ===== Signed-in app shell: sidebar + top bar ===== */
-.hp-shell { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 100vh; background: var(--page-background); }
+.hp-shell { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; background: var(--page-background); transition: grid-template-columns .2s ease; }
 .hp-sidebar {
-  position: sticky; top: 0; z-index: 40; display: flex; height: 100vh; flex-direction: column; gap: 28px;
-  padding: 24px 18px 20px; border-right: 1px solid var(--border); background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: 100vh; height: 100dvh;
+  padding: 24px 18px 20px;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+  overflow: hidden;
 }
+.hp-sidebar > * { flex-shrink: 0; }
 .hp-sidebar-top { display: flex; align-items: center; justify-content: space-between; padding: 0 8px; }
 .hp-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text-primary); font-size: 19px; font-weight: 600; letter-spacing: -0.03em; }
 .hp-brand b { color: var(--primary); font-weight: 700; }
@@ -23,10 +33,27 @@
 .hp-profile .fd-user-name { overflow: hidden; color: var(--text-primary); font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .hp-profile small { color: var(--text-secondary); font-size: 12px; }
 .hp-signout {
-  display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 14px; border: 0; border-radius: 12px;
-  background: transparent; color: #c2373f; font-size: 14px; font-weight: 600; cursor: pointer;
+  display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 14px; border: 0; border-radius: 12px;
+  background: transparent; color: #c2373f; font-size: 15px; font-weight: 500; cursor: pointer;
 }
 .hp-signout:hover { background: #fdecee; }
+
+/* Collapse button */
+.hp-collapse {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  margin: 0 auto 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.hp-collapse svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 1100px) { .hp-collapse { display: none; } }
+
 .hp-icon-button { display: grid; width: 40px; height: 40px; place-items: center; padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text-primary); cursor: pointer; }
 .hp-sidebar-close, .hp-menu-button, .hp-scrim { display: none; }
 
@@ -42,15 +69,28 @@
 
 @media (max-width: 1100px) {
   .hp-shell { grid-template-columns: minmax(0, 1fr); }
-  .hp-sidebar { position: fixed; inset: 0 auto 0 0; width: min(300px, 86vw); transform: translateX(-102%); transition: transform .22s ease; box-shadow: 0 0 40px rgb(16 27 59 / 18%); }
+  .hp-sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(300px, 86vw);
+    height: 100vh; height: 100dvh;
+    max-height: 100vh; max-height: 100dvh;
+    transform: translateX(-102%);
+    transition: transform .22s ease;
+    box-shadow: 0 0 40px rgb(16 27 59 / 18%);
+    overflow: hidden;
+    padding: 16px 14px max(20px, env(safe-area-inset-bottom));
+  }
   .hp-shell.is-nav-open .hp-sidebar { transform: none; }
   .hp-sidebar-close, .hp-menu-button { display: grid; }
   .hp-scrim { position: fixed; inset: 0; z-index: 35; border: 0; background: rgb(16 27 59 / 35%); }
   .hp-shell.is-nav-open .hp-scrim { display: block; }
   .hp-topbar { padding: 14px 16px; gap: 10px; }
   .hp-content { padding: 4px 16px 40px; }
+  .hp-nav-group:not(:first-child) { padding-top: 10px; }
+  .hp-signout { gap: 10px; min-height: 42px; }
 }
-@media (prefers-reduced-motion: reduce) { .hp-sidebar, .hp-nav-link { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .hp-sidebar, .hp-nav-link, .hp-shell { transition: none; } }
 
 /* ===== Public footer ===== */
 .hp-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px; padding: 32px max(24px, calc((100vw - 1232px) / 2)); border-top: 1px solid var(--border); background: var(--surface); color: var(--text-secondary); font-size: 14px; }
@@ -60,33 +100,25 @@
 .hp-footer a:hover { color: var(--primary); }
 .topbar-inner .fd-heart-logo { color: var(--primary); }
 
-/* ===== Collapsible sidebar (expanded: icon + label, collapsed: icons with tooltips) ===== */
-.hp-shell { transition: grid-template-columns .2s ease; }
-.hp-sidebar { gap: 16px; overflow: visible; }
-.hp-collapse {
-  position: absolute; top: 30px; right: -14px; z-index: 2; display: grid; width: 28px; height: 28px; place-items: center; padding: 0;
-  border: 1px solid var(--border); border-radius: 50%; background: var(--surface); color: var(--text-secondary); cursor: pointer;
-  box-shadow: 0 2px 6px rgb(16 27 59 / 10%);
+/* Middle navigation section scrolls independently */
+.hp-nav-middle {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  margin-right: -8px;
+  padding-right: 8px;
 }
-.hp-collapse:hover { border-color: var(--primary); color: var(--primary); }
-.hp-collapse svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.hp-nav-group { display: grid; gap: 4px; }
-.hp-nav-group + .hp-nav-group { padding-top: 14px; border-top: 1px solid var(--border); }
-.hp-nav-label { margin: 0 0 4px; padding: 0 14px; color: #9aa4bd; font-size: 12.5px; font-weight: 500; }
-.hp-signout { gap: 12px; min-height: 46px; font-size: 15px; font-weight: 500; }
-.hp-sidebar-foot { margin-top: auto; }
+.hp-nav-middle::-webkit-scrollbar { width: 6px; }
+.hp-nav-middle::-webkit-scrollbar-track { background: transparent; }
+.hp-nav-middle::-webkit-scrollbar-thumb { background: #d1d8e8; border-radius: 3px; }
+.hp-nav-middle::-webkit-scrollbar-thumb:hover { background: #b8c3da; }
 
-/* role card at the foot of the sidebar */
-.hp-side-card { position: relative; display: grid; gap: 10px; overflow: hidden; padding: 16px; border-radius: 20px; background: linear-gradient(160deg, #6e95ff 0%, var(--primary) 45%, var(--primary-deep) 100%); color: #fff; }
-.hp-side-card::before { content: ""; position: absolute; right: -40px; top: -40px; width: 120px; height: 120px; border-radius: 50%; background: rgb(255 255 255 / 12%); }
-.hp-side-card-head { position: relative; display: flex; align-items: center; gap: 10px; }
-.hp-side-card-icon { display: grid; width: 40px; height: 40px; flex: 0 0 40px; place-items: center; border: 1px solid rgb(255 255 255 / 45%); border-radius: 50%; }
-.hp-side-card small { display: block; color: rgb(255 255 255 / 80%); font-size: 12px; }
-.hp-side-card strong { display: block; font-size: 16px; font-weight: 600; line-height: 1.2; }
-.hp-side-card p { position: relative; margin: 0; color: rgb(255 255 255 / 85%); font-size: 13px; line-height: 1.4; }
-.hp-side-card-action { position: relative; display: grid; height: 40px; place-items: center; border-radius: 999px; background: #fff; color: var(--primary-deep); font-size: 14px; font-weight: 600; }
-.hp-side-card-action:hover { background: var(--accent); }
-.hp-side-card.is-collapsed { display: grid; width: 48px; height: 48px; margin: 0 auto; padding: 0; place-items: center; border-radius: 16px; }
+/* Account group always at the bottom */
+.hp-account-group {
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
 
 /* collapsed state (desktop only) */
 @media (min-width: 1101px) {
@@ -102,18 +134,8 @@
     background: var(--text-primary); color: #fff; font-size: 13px; font-weight: 500; white-space: nowrap; transform: translateY(-50%); pointer-events: none;
   }
 }
-@media (max-width: 1100px) { .hp-collapse { display: none; } }
-@media (prefers-reduced-motion: reduce) { .hp-shell { transition: none; } }
-
-/* breadcrumbs sit in the top bar, bell stays on the right */
-.hp-topbar-inner .hp-breadcrumbs { flex: 1 1 auto; }
-/* Account group sits at the bottom of the sidebar, right above the role card */
-.hp-nav-group + .hp-nav-group { margin-top: auto; }
-.hp-sidebar-foot { margin-top: 0; }
-
-/* Headed groups inside the main menu (admin: People, Visits). */
-.hp-nav-section { display: grid; gap: 4px; margin-top: 6px; }
-/* The longer admin menu still fits a 900px-tall window. */
-.hp-sidebar:has(.hp-nav-section) { gap: 14px; }
+.hp-nav-group { display: grid; gap: 4px; }
+.hp-nav-label { margin: 0 0 4px; padding: 0 14px; color: var(--text-secondary); font-size: 12.5px; font-weight: 500; }
+.hp-nav-section { display: grid; gap: 4px; margin-top: 12px; }
 .hp-nav-sublabel { margin-bottom: 0; }
-.is-collapsed .hp-nav-section { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+.hp-topbar-inner .hp-breadcrumbs { flex: 1 1 auto; }

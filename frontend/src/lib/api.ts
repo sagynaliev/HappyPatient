@@ -67,6 +67,11 @@ export type ScheduleSlot = {
   checkedInAt?: string | null;
   visitPurpose?: string | null;
   patient?: { id: string; firstName: string; lastName: string; email?: string } | null;
+  /** Snapshot of pricing and location at booking time. */
+  bookedAt?: string | null;
+  consultationPriceKzt?: number | null;
+  consultationRuleId?: string | null;
+  place?: { office: string | null; city: string | null; clinicName: string | null; streetAddress: string | null; officeNumber: string | null } | null;
 };
 export type ConsultationChannel = 'in-person' | 'online';
 export type VisitKind = 'first' | 'follow-up';
@@ -94,14 +99,22 @@ export type DoctorProfile = {
   user?: { firstName: string; lastName: string };
 };
 export type PatientAppointment = {
-  /** Visit price with the pricing rules in force when it was booked. */
-  priceKzt?: number|null;
+  /** Visit price with the pricing rules in force when it was booked (consultation only). */
+  consultationPriceKzt?: number | null;
+  /** Current total visit price including treatment items. */
+  priceKzt?: number | null;
   id: string;
   startAt: string;
   endAt: string;
   status: 'FREE' | 'BOOKED' | 'OCCUPIED';
   visitPurpose?: string | null;
   consultationType?: string | null;
+  /** Snapshot of when the booking was made. */
+  bookedAt?: string | null;
+  /** Snapshot of pricing rule at booking time. */
+  consultationRuleId?: string | null;
+  /** Snapshot of location at booking time. */
+  place?: { office: string | null; city: string | null; clinicName: string | null; streetAddress: string | null; officeNumber: string | null } | null;
   doctor: { id?: string; name: string; specialty: string; office: string | null; consultationFee: number|null };
   reference?: string;
   checkedInAt?: string | null;

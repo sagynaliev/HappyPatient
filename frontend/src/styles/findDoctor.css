@@ -1002,6 +1002,59 @@
   font-size: 13px;
 }
 
+.dp-channel-fieldset {
+  margin: 16px 0;
+  padding: 0;
+  border: none;
+}
+.dp-fieldset-legend {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.dp-channel-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+.dp-channel-label:hover {
+  border-color: var(--primary);
+  background: var(--primary-light, #f0f4ff);
+}
+.dp-channel-label input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
+  flex-shrink: 0;
+}
+.dp-channel-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.dp-channel-icon {
+  font-size: 18px;
+  line-height: 1;
+}
+.dp-channel-option > span:first-child {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.dp-channel-desc {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
 .dp-book-button:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 2px;

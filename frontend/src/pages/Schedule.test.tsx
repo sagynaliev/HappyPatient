@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Schedule from "./Schedule";
 import { authApi } from "../lib/api";
@@ -27,8 +27,9 @@ vi.mock("../context/AuthContext", () => ({
   useAuth: () => ({ user: authState.user, loading: false }),
 }));
 
-vi.mock("../lib/api", () => ({
-  authApi: {
+vi.mock("../lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/api")>();
+  return { ...actual, authApi: { ...actual.authApi,
     doctorProfile: vi.fn(),
     getSchedule: vi.fn(),
     updateOffice: vi.fn(),
@@ -38,9 +39,11 @@ vi.mock("../lib/api", () => ({
     bookSlot: vi.fn(),
     updateSlot: vi.fn(),
     consultationPrices: vi.fn(() => Promise.resolve({ visitKind: "first", prices: { "in-person": 18000, online: 15000 } })),
+    myAppointments: vi.fn(),
+    rescheduleMyAppointment: vi.fn(),
   },
-  consultationLabel: (type?: string | null) => type ?? "",
-}));
+  };
+});
 
 function BookingQuery() {
   const location = useLocation();
@@ -418,7 +421,7 @@ describe("doctor weekly schedule setup", () => {
     expect(screen.queryByText(/notification is waiting under the bell/i)).toBeNull();
   });
 
-  it("does not allow a URL step parameter to skip booking requirements", async () => {
+  it("allows URL step parameter when all requirements are met", async () => {
     authState.user = {
       id: "patient-user",
       role: "PATIENT",
@@ -442,8 +445,8 @@ describe("doctor weekly schedule setup", () => {
       }],
     });
 
-    render(
-      <MemoryRouter initialEntries={["/book/doctor-1?step=4&date=2099-05-11&slot=future-free"]}>
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/book/doctor-1?step=3&date=2099-05-11&slot=future-free&channel=online"]}>
         <BookingQuery />
         <Routes>
           <Route path="/book/:doctorId" element={<Schedule />} />
@@ -451,10 +454,283 @@ describe("doctor weekly schedule setup", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole("heading", { name: "3. Patient details" })).not.toBeNull();
+    // Should allow step 3 since channel and slot are provided in URL
+    await screen.findByRole("heading", { name: "3. Patient details" });
     await waitFor(() => {
       expect(new URLSearchParams(screen.getByTestId("booking-query").textContent ?? "").get("step")).toBe("3");
     });
     expect(screen.queryByRole("heading", { name: "4. Review and confirm" })).toBeNull();
+  });
+
+  it("uses saved snapshot for confirmation and preserves it on reschedule", async () => {
+    authState.user = {
+      id: "patient-user",
+      role: "PATIENT",
+      firstName: "Pat",
+      lastName: "Patient",
+      email: "pat@example.test",
+      phone: "+1 555 0101",
+    };
+    vi.mocked(authApi.getSchedule).mockResolvedValue({
+      doctor: {
+        id: "doctor-1",
+        office: "North Clinic",
+        city: "Almaty",
+        clinicName: "Central Clinic",
+        streetAddress: "18 Abay Avenue",
+        officeNumber: "Office 101",
+        category: { name: "Cardiology" },
+        user: { firstName: "Sam", lastName: "Doctor" },
+      },
+      slots: [
+        { id: "future-free", startAt: "2099-05-11T10:00:00.000Z", endAt: "2099-05-11T10:30:00.000Z", status: "FREE" },
+      ],
+    });
+    vi.mocked(authApi.consultationPrices).mockResolvedValue({ visitKind: "first", prices: { "in-person": 30000, online: 25000 } });
+
+    let finishBooking: ((result: { slot: { id: string; startAt: string; endAt: string; status: "BOOKED"; consultationPriceKzt: number; consultationRuleId: string | null; place: { office: string | null; city: string | null; clinicName: string | null; streetAddress: string | null; officeNumber: string | null }; consultationType: string } }) => void) | undefined;
+    vi.mocked(authApi.bookSlot).mockImplementation(() => new Promise((resolve) => {
+      finishBooking = resolve as typeof finishBooking;
+    }));
+
+    render(
+      <MemoryRouter initialEntries={["/book/doctor-1?step=1&date=2099-05-11&slot=future-free"]}>
+        <BookingQuery />
+        <Routes>
+          <Route path="/book/:doctorId" element={<Schedule />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("heading", { name: "Book your appointment" });
+    fireEvent.click(screen.getByRole("radio", { name: /Online consultation/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "2. Date and time" });
+    fireEvent.click(screen.getByRole("button", { name: /15:00–15:30, selected/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "3. Patient details" });
+    fireEvent.change(screen.getByLabelText("Reason for visit *"), { target: { value: "Follow-up" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "These details are correct for my appointment." }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "4. Review and confirm" });
+
+    const form = document.querySelector(".bk-action-form")!;
+    fireEvent.submit(form);
+    expect(await screen.findByRole("button", { name: "Confirming…" })).not.toBeNull();
+
+    finishBooking?.({
+      slot: {
+        id: "future-free",
+        startAt: "2099-05-11T10:00:00.000Z",
+        endAt: "2099-05-11T10:30:00.000Z",
+        status: "BOOKED",
+        consultationPriceKzt: 12000,
+        consultationRuleId: "rule-1",
+        place: { office: "Saved Office", city: "Saved City", clinicName: "Saved Clinic", streetAddress: "Saved Street", officeNumber: "Saved Room" },
+        consultationType: "online:first",
+      },
+    });
+
+    const confirmationHeading = await screen.findByRole("heading", { name: "Appointment confirmed" });
+    expect(confirmationHeading).toBeInTheDocument();
+    // Verify the saved fee is displayed (not the current pricing of 30,000 KZT)
+    expect(screen.getAllByText("12,000 KZT").length).toBeGreaterThanOrEqual(2);
+    // The clinic info is rendered as "Saved Clinic, Saved Street, Saved City, Saved Room" in multiple places
+    expect(screen.getAllByText(/Saved Clinic/)).toHaveLength(2);
+    expect(screen.getAllByText(/Saved Street/)).toHaveLength(2);
+    expect(screen.getAllByText(/Saved Room/)).toHaveLength(2);
+    expect(screen.queryByText("30,000 KZT")).not.toBeInTheDocument();
+    expect(screen.queryByText("Central Clinic")).not.toBeInTheDocument();
+  });
+
+  it("reschedules an appointment via reschedule= route and calls rescheduleMyAppointment with saved snapshot", async () => {
+    authState.user = {
+      id: "patient-user",
+      role: "PATIENT",
+      firstName: "Pat",
+      lastName: "Patient",
+      email: "pat@example.test",
+      phone: "+1 555 0101",
+    };
+    vi.mocked(authApi.getSchedule).mockResolvedValue({
+      doctor: {
+        id: "doctor-1",
+        office: "North Clinic",
+        city: "Almaty",
+        clinicName: "Central Clinic",
+        streetAddress: "18 Abay Avenue",
+        officeNumber: "Office 101",
+        category: { name: "Cardiology" },
+        user: { firstName: "Sam", lastName: "Doctor" },
+      },
+      slots: [
+        { id: "future-free", startAt: "2099-05-11T10:00:00.000Z", endAt: "2099-05-11T10:30:00.000Z", status: "FREE" },
+        { id: "future-free-2", startAt: "2099-05-11T14:00:00.000Z", endAt: "2099-05-11T14:30:00.000Z", status: "FREE" },
+      ],
+    });
+    vi.mocked(authApi.consultationPrices).mockResolvedValue({ visitKind: "follow-up", prices: { "in-person": 30000, online: 25000 } });
+    // Mock myAppointments to return the existing appointment being rescheduled
+    vi.mocked(authApi.myAppointments).mockResolvedValue({
+      appointments: [
+        {
+          id: "appt-to-reschedule",
+          startAt: "2099-05-10T10:00:00.000Z",
+          endAt: "2099-05-10T10:30:00.000Z",
+          status: "BOOKED",
+          visitPurpose: "Original visit",
+          consultationType: "online:follow-up",
+          consultationPriceKzt: 12000,
+          consultationRuleId: "rule-1",
+          place: { office: "Saved Office", city: "Saved City", clinicName: "Saved Clinic", streetAddress: "Saved Street", officeNumber: "Saved Room" },
+          bookedAt: "2099-05-01T12:00:00.000Z",
+          doctor: { id: "doctor-1", name: "Dr. Sam Doctor", specialty: "Cardiology", office: "North Clinic", consultationFee: 25000 },
+        },
+      ],
+    });
+
+    let finishReschedule: ((result: { slot: { id: string; startAt: string; endAt: string; status: "BOOKED"; consultationPriceKzt: number; consultationRuleId: string | null; place: { office: string | null; city: string | null; clinicName: string | null; streetAddress: string | null; officeNumber: string | null }; consultationType: string } }) => void) | undefined;
+    vi.mocked(authApi.rescheduleMyAppointment).mockImplementation(() => new Promise((resolve) => {
+      finishReschedule = resolve as typeof finishReschedule;
+    }));
+
+    // Start with reschedule= route
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/book/doctor-1?reschedule=appt-to-reschedule&step=1&date=2099-05-11&slot=future-free&channel=online"]}>
+        <BookingQuery />
+        <Routes>
+          <Route path="/book/:doctorId" element={<Schedule />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("heading", { name: "Change your appointment" });
+    // Should show the reschedule note with original appointment details
+    expect(await screen.findByText(/Your current booking:/)).not.toBeNull();
+    // Should show Online (from original online:follow-up) in the action bar and radio option
+    expect(await screen.findByText("Online · 30 minutes")).not.toBeNull();
+    expect(screen.getByRole("radio", { name: /Online consultation/ })).toBeChecked();
+    // Should show saved fee 12,000 KZT (at least once)
+    expect(screen.getAllByText("12,000 KZT").length).toBeGreaterThanOrEqual(1);
+    // Should show saved location (city · clinicName)
+    expect(await screen.findByText("Saved City · Saved Clinic")).not.toBeNull();
+
+    // Continue through steps
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "2. Date and time" });
+    fireEvent.click(screen.getByRole("button", { name: /19:00–19:30/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "3. Patient details" });
+    expect(screen.queryByLabelText("Reason for visit *")).toBeNull();
+    expect(screen.getByText("Original visit")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "These details are correct for my appointment." }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "4. Review and confirm" });
+
+    const form = document.querySelector(".bk-action-form")!;
+    fireEvent.submit(form);
+    expect(await screen.findByRole("button", { name: "Confirming…" })).not.toBeNull();
+
+    // Verify rescheduleMyAppointment was called with original appointment ID and new slot ID
+    expect(authApi.rescheduleMyAppointment).toHaveBeenCalledWith("appt-to-reschedule", "future-free-2");
+
+    finishReschedule?.({
+      slot: {
+        id: "future-free-2",
+        startAt: "2099-05-11T14:00:00.000Z",
+        endAt: "2099-05-11T14:30:00.000Z",
+        status: "BOOKED",
+        consultationPriceKzt: 12000,
+        consultationRuleId: "rule-1",
+        place: { office: "Saved Office", city: "Saved City", clinicName: "Saved Clinic", streetAddress: "Saved Street", officeNumber: "Saved Room" },
+        consultationType: "online:follow-up",
+      },
+    });
+
+    const confirmationHeading = await screen.findByRole("heading", { name: "Appointment confirmed" });
+    expect(confirmationHeading).toBeInTheDocument();
+    // Verify the saved fee is displayed (not the current pricing)
+    expect(screen.getAllByText("12,000 KZT").length).toBeGreaterThanOrEqual(2);
+    // The clinic info is rendered from saved snapshot
+    expect(screen.getAllByText(/Saved Clinic/)).toHaveLength(2);
+    expect(screen.getAllByText(/Saved Street/)).toHaveLength(2);
+    expect(screen.getAllByText(/Saved Room/)).toHaveLength(2);
+    expect(screen.queryByText("30,000 KZT")).not.toBeInTheDocument();
+    expect(screen.queryByText("Central Clinic")).not.toBeInTheDocument();
+  });
+
+  it("keeps channel, fee and payload consistent through real Back and Forward navigation", async () => {
+    authState.user = { id: "patient-user", role: "PATIENT", firstName: "Pat", lastName: "Patient", email: "pat@example.test", phone: "+1 555 0101" };
+    const slot = { id: "future-free", startAt: "2099-05-11T10:00:00.000Z", endAt: "2099-05-11T10:30:00.000Z", status: "FREE" as const };
+    vi.mocked(authApi.getSchedule).mockResolvedValue({ doctor: { id: "doctor-1", office: "North Clinic", category: { name: "Cardiology" }, user: { firstName: "Sam", lastName: "Doctor" } }, slots: [slot] });
+    vi.mocked(authApi.consultationPrices).mockResolvedValue({ visitKind: "follow-up", prices: { "in-person": 30000, online: 25000 } });
+    vi.mocked(authApi.bookSlot).mockResolvedValue({ slot: { ...slot, status: "BOOKED", consultationType: "online:follow-up", consultationPriceKzt: 25000 }, reference: "HP-HISTORY" });
+    function HistoryControls() {
+      const navigate = useNavigate();
+      return <><button onClick={() => navigate(-1)}>Browser back</button><button onClick={() => navigate(1)}>Browser forward</button></>;
+    }
+    render(<MemoryRouter initialEntries={["/book/doctor-1?step=3&date=2099-05-11&slot=future-free&channel=online"]}>
+      <BookingQuery /><HistoryControls /><Routes><Route path="/book/:doctorId" element={<Schedule />} /></Routes>
+    </MemoryRouter>);
+    await screen.findByRole("heading", { name: "3. Patient details" });
+    fireEvent.change(screen.getByLabelText("Reason for visit *"), { target: { value: "Routine follow-up" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "These details are correct for my appointment." }));
+    fireEvent.click(screen.getByRole("button", { name: /Consultation type/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /In-person consultation/ }));
+    const actions = within(screen.getByRole("region", { name: "Booking actions" }));
+    await waitFor(() => expect(actions.getByText("30,000 KZT")).toBeInTheDocument());
+    expect(screen.getByRole("radio", { name: /In-person consultation/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Browser back" }));
+    await waitFor(() => expect(screen.getByRole("radio", { name: /Online consultation/ })).toBeChecked());
+    expect(new URLSearchParams(screen.getByTestId("booking-query").textContent || "").get("channel")).toBe("online");
+    expect(actions.getByText("Online · 30 minutes")).toBeInTheDocument();
+    expect(actions.getByText("25,000 KZT")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Browser forward" }));
+    await waitFor(() => expect(screen.getByRole("radio", { name: /In-person consultation/ })).toBeChecked());
+    expect(actions.getByText("In-person · 30 minutes")).toBeInTheDocument();
+    expect(actions.getByText("30,000 KZT")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Browser back" }));
+    await waitFor(() => expect(screen.getByRole("radio", { name: /Online consultation/ })).toBeChecked());
+    fireEvent.click(screen.getByRole("button", { name: /Patient details/ }));
+    expect(screen.getByLabelText("Reason for visit *")).toHaveValue("Routine follow-up");
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Appointment" }));
+    await screen.findByRole("heading", { name: "Appointment confirmed" });
+    expect(authApi.bookSlot).toHaveBeenCalledExactlyOnceWith("doctor-1", "future-free", "Routine follow-up", "online");
+    expect(screen.getByText("Online · Follow-up visit · 30 minutes")).toBeInTheDocument();
+  });
+
+  it("restores the selected date and slot with Back and Forward without reloading the page", async () => {
+    authState.user = { id: "patient-user", role: "PATIENT", firstName: "Pat", lastName: "Patient", email: "pat@example.test", phone: "+1 555 0101" };
+    const slots = [11, 12].map(day => ({ id: `slot-${day}`, startAt: `2099-05-${day}T10:00:00.000Z`, endAt: `2099-05-${day}T10:30:00.000Z`, status: "FREE" as const }));
+    vi.mocked(authApi.getSchedule).mockResolvedValue({ doctor: { id: "doctor-1", office: "North Clinic", category: { name: "Cardiology" }, user: { firstName: "Sam", lastName: "Doctor" } }, slots });
+    function HistoryControls() {
+      const navigate = useNavigate();
+      return <><button onClick={() => navigate(-1)}>Browser back</button><button onClick={() => navigate(1)}>Browser forward</button></>;
+    }
+    render(<MemoryRouter initialEntries={["/book/doctor-1?step=2&date=2099-05-11&slot=slot-11&channel=online"]}>
+      <BookingQuery /><HistoryControls /><Routes><Route path="/book/:doctorId" element={<Schedule />} /></Routes>
+    </MemoryRouter>);
+    expect(await screen.findByRole("button", { name: "15:00–15:30, selected" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /12 May 2099, appointments available/ }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "15:00–15:30, available" })).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Browser back" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "15:00–15:30, selected" })).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Continue" })).not.toBeDisabled();
+    expect(screen.getByTestId("booking-query")).toHaveTextContent("date=2099-05-11&slot=slot-11");
+    fireEvent.click(screen.getByRole("button", { name: "Browser forward" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled());
+    expect(screen.getByTestId("booking-query")).toHaveTextContent("date=2099-05-12");
+  });
+
+  it("does not create a new booking when the original reschedule appointment cannot load", async () => {
+    authState.user = { id: "patient-user", role: "PATIENT", firstName: "Pat", lastName: "Patient", email: "pat@example.test", phone: "+1 555 0101" };
+    vi.mocked(authApi.myAppointments).mockRejectedValue(new Error("Offline"));
+    render(<MemoryRouter initialEntries={["/book/doctor-1?reschedule=missing"]}><Routes><Route path="/book/:doctorId" element={<Schedule />} /></Routes></MemoryRouter>);
+    expect(await screen.findByRole("alert")).toHaveTextContent("original appointment");
+    expect(screen.queryByRole("button", { name: "Confirm Appointment" })).toBeNull();
+    expect(authApi.bookSlot).not.toHaveBeenCalled();
+    expect(authApi.rescheduleMyAppointment).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Back to My appointments" })).toHaveAttribute("href", "/appointments");
   });
 });

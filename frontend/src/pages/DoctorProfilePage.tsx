@@ -10,6 +10,8 @@ import { doctorLocationText } from "../lib/doctorLocation";
 import "../styles/findDoctor.css";
 import "../styles/appScreens.css";
 
+type ConsultationChannel = "in-person" | "online";
+
 function initialsFor(doctor: Doctor) {
   return `${doctor.user.firstName.charAt(0)}${doctor.user.lastName.charAt(0)}`.toLocaleUpperCase();
 }
@@ -26,6 +28,7 @@ export default function DoctorProfilePage() {
   const [availabilityError, setAvailabilityError] = useState("");
   const [selectedDate, setSelectedDate] = useState("");
   const [selectedSlotId, setSelectedSlotId] = useState("");
+  const [selectedChannel, setSelectedChannel] = useState<ConsultationChannel | "">("");
   const [loading, setLoading] = useState(!initialDoctor);
   const [error, setError] = useState("");
   const [profileRetry, setProfileRetry] = useState(0);
@@ -127,9 +130,11 @@ export default function DoctorProfilePage() {
   }
 
   const doctorName = `Dr. ${doctor.user.firstName} ${doctor.user.lastName}`;
-  const schedulePath = selectedSlot
-    ? `/book/${encodeURIComponent(doctor.id)}?step=1&date=${encodeURIComponent(slotDateInAlmaty(selectedSlot.startAt))}&slot=${encodeURIComponent(selectedSlot.id)}`
-    : `/book/${encodeURIComponent(doctor.id)}?step=1`;
+  const bookingParams = new URLSearchParams({ step: selectedChannel ? selectedSlot ? "3" : "2" : "1" });
+  if (selectedChannel) bookingParams.set("channel", selectedChannel);
+  if (selectedDate) bookingParams.set("date", selectedDate);
+  if (selectedSlot) bookingParams.set("slot", selectedSlot.id);
+  const schedulePath = `/book/${encodeURIComponent(doctor.id)}?${bookingParams}`;
   const bookingState = {
     doctorName,
     specialty: doctor.category.name,
@@ -139,6 +144,7 @@ export default function DoctorProfilePage() {
     streetAddress: doctor.streetAddress,
     officeNumber: doctor.officeNumber,
     consultationFee: doctor.consultationFee,
+    selectedSlotId: selectedSlot?.id,
   };
   const canBook = user?.role === "PATIENT";
   const hasUpcomingAvailability = availabilitySlots.some((slot) => slot.status === "FREE" && Date.parse(slot.startAt) > Date.now());
@@ -189,6 +195,26 @@ export default function DoctorProfilePage() {
           <aside className="dp-widget">
             <section className="dp-card" aria-labelledby="dp-book-title">
               <h2 id="dp-book-title">Book an appointment</h2>
+              <p className="dp-clinic">Choose how you would like to meet your doctor.</p>
+              <fieldset className="dp-channel-fieldset" aria-label="Consultation type">
+                <legend className="dp-fieldset-legend">Consultation type</legend>
+                <label className="dp-channel-label">
+                  <input type="radio" name="channel" value="in-person" checked={selectedChannel === "in-person"} onChange={() => setSelectedChannel("in-person")} />
+                  <span className="dp-channel-option">
+                    <span className="dp-channel-icon" aria-hidden="true">🏥</span>
+                    <span>In-person</span>
+                    <span className="dp-channel-desc">Visit the clinic</span>
+                  </span>
+                </label>
+                <label className="dp-channel-label">
+                  <input type="radio" name="channel" value="online" checked={selectedChannel === "online"} onChange={() => setSelectedChannel("online")} />
+                  <span className="dp-channel-option">
+                    <span className="dp-channel-icon" aria-hidden="true">💻</span>
+                    <span>Online</span>
+                    <span className="dp-channel-desc">Video call</span>
+                  </span>
+                </label>
+              </fieldset>
               <p className="dp-clinic">Choose an available date and time.</p>
               <span className="fd-status-badge fd-status-neutral">In-person or online · 30 minutes</span>
               {availabilityError && (
@@ -218,7 +244,7 @@ export default function DoctorProfilePage() {
                 <button
                   className="dp-book-button"
                   type="button"
-                  disabled={!selectedSlot}
+                  disabled={availabilityLoading}
                   onClick={() => navigate(schedulePath, { state: bookingState })}
                 >
                   Book Appointment
