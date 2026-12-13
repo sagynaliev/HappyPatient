@@ -77,7 +77,7 @@ void syncAppClock().finally(() => createRoot(document.getElementById("root")!).r
                 <Route path="reports" element={<Navigate to="/manager/dashboard?tab=statistics" replace />} />
                 <Route path="pricing" element={<AdminOperationsPage view="pricing" />} />
                 <Route path="statistics" element={<Navigate to="/manager/dashboard?tab=statistics" replace />} />
-                <Route path="reference-data" element={<Navigate to="/manager/dashboard?tab=statistics" replace />} />
+                <Route path="reference-data" element={<AdminOperationsPage view="reference" />} />
                 <Route path="time" element={<Navigate to="/manager/dashboard?tab=time" replace />} />
               </Route>
             </Route>

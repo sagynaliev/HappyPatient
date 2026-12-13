@@ -2,7 +2,7 @@
 
 
 /* Appointments toolbar: one day at a time, status and specialty filters */
-.fdk-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 16px; }
+.fdk-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 14px; margin: 0 0 16px; }
 .fdk-day { display: inline-flex; align-items: center; gap: 6px; }
 .fdk-day input { min-height: 40px; padding: 6px 10px; border: 1px solid var(--border, #cbd5e1); border-radius: 10px; background: #fff; color: #0f172a; font: inherit; font-size: 14px; }
 .fdk-day-step { width: 40px; height: 40px; border: 1px solid var(--border, #cbd5e1); border-radius: 10px; background: #fff; color: #0f172a; font-size: 20px; line-height: 1; cursor: pointer; }
@@ -29,4 +29,13 @@
 @media (max-width: 600px) {
   .fdk-specialty { width: 100%; max-width: none; }
   .fdk-toolbar .fdk-specialty .ss-field { width: 100%; }
+}
+
+/* Align the controls, rather than the Specialty label, with the date/status row. */
+.fdk-toolbar .fdk-day { flex-wrap: wrap; max-width: 100%; min-width: 0; }
+.fdk-toolbar .fdk-day-step:focus-visible, .fdk-toolbar .fdk-today:focus-visible, .fdk-toolbar .fdk-status-filter button:focus-visible { outline-width: 2px !important; outline-offset: 2px !important; }
+@media (max-width: 600px) {
+  .fdk-toolbar { align-items: stretch; }
+  .fdk-toolbar .fdk-day { width: 100%; }
+  .fdk-toolbar .fdk-day input { flex: 1 1 130px; min-width: 0; width: 130px; }
 }
