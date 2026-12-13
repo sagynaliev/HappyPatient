@@ -4,7 +4,7 @@ import { Icon } from "./Icons";
 import { ActionFeedback } from "./ActionFeedback";
 
 export const money = (value: number) => `${new Intl.NumberFormat("en-US").format(value)} KZT`;
-const time = (iso: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+const time = (iso: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Almaty" }).format(new Date(iso));
 
 /** Treatments of one checked-in visit: what was added, what can be added, and whether the doctor may still change them. */
 export function useVisitTreatments(slotId: string, enabled: boolean, refreshKey = 0) {
@@ -62,22 +62,25 @@ export function TreatmentTimelineBlock({ items, editable, busy, onRemove, feedba
   if (items.length === 0 && !feedback) return null;
   const total = items.reduce((sum, item) => sum + item.amountKzt, 0);
   return (
-    <article className="mh-treatments" aria-label="Treatments in this visit">
+    <article className={`mh-treatments${editable ? " is-editable" : ""}`} aria-label="Treatments in this visit">
       <header>
         <span className="mh-treatments-chip"><Icon name="spark" size={14} /> Treatments</span>
-        <strong>{money(total)}</strong>
+        <span className="mh-treatments-count">{items.length} {items.length === 1 ? "item" : "items"}</span>
       </header>
       {feedback&&<ActionFeedback variant={feedback.variant}>{feedback.message}</ActionFeedback>}
       {items.length>0&&<ul>
         {items.map((item) => (
           <li key={item.id}>
-            <span className="mh-treatments-name">{item.name}<small>{item.quantity??1} × {money(item.unitPriceKzt??item.amountKzt)}{item.code?" · "+item.code:""}</small></span>
-            <span className="mh-treatments-time">{time(item.createdAt)}</span>
+            <span className="mh-treatments-name">{item.name}
+              {((item.quantity ?? 1) > 1 || item.code) && <small>{(item.quantity ?? 1) > 1 ? `${item.quantity} × ${money(item.unitPriceKzt ?? item.amountKzt / (item.quantity ?? 1))}` : ""}{item.code ? `${(item.quantity ?? 1) > 1 ? " · " : ""}${item.code}` : ""}</small>}
+              <time className="mh-treatments-time" dateTime={item.createdAt}>Added {time(item.createdAt)}</time>
+            </span>
             <span className="mh-treatments-price">{money(item.amountKzt)}</span>
             {editable && <button type="button" className="mh-treatments-remove" disabled={busy} aria-label={`Remove ${item.name}`} onClick={() => onRemove(item)}><Icon name="close" size={15} /></button>}
           </li>
         ))}
       </ul>}
+      {items.length > 0 && <footer className="mh-treatments-total"><span>Total treatments</span><strong>{money(total)}</strong></footer>}
       {items.length>0&&<p>The patient sees these in the visit's price breakdown.</p>}
     </article>
   );
