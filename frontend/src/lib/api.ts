@@ -211,6 +211,8 @@ export const authApi = {
   me: () => api<{ user: ProfileUser }>('/me'),
   updateProfile: (body: ProfileUpdate) => api<{ user: ProfileUser }>('/me', { method: 'PATCH', body: JSON.stringify(body) }),
   myAppointments: () => api<{ appointments: PatientAppointment[]; cancelled?: CancelledAppointment[]; missed?: MissedAppointment[] }>('/me/appointments'),
+  /** Fetch a single confirmed appointment by ID with ownership check. */
+  myAppointment: (appointmentId: string) => api<PatientAppointment & { reference: string }>(`/me/appointments/${encodeURIComponent(appointmentId)}`),
   doctorMissedVisits: () => api<{ missed: DoctorMissedVisit[] }>('/doctors/me/missed-visits'),
   rescheduleMyAppointment: (slotId: string, newSlotId: string) => api<{ slot: ScheduleSlot; reference?: string; previousReference?: string }>(`/appointments/${encodeURIComponent(slotId)}/reschedule`, { method: 'POST', body: JSON.stringify({ newSlotId }) }),
   cancelAppointment: (slotId: string, reason: string) => api<{ cancelled: boolean; reference: string }>(`/appointments/${slotId}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),

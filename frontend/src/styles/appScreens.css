@@ -552,8 +552,66 @@
 }
 
 .bk-action-bar .button:disabled {
-  opacity: .58;
+  opacity: 1;
   cursor: not-allowed;
+  background: var(--border);
+  color: var(--text-secondary);
+  box-shadow: none;
+  border-color: var(--border);
+}
+
+.bk-action-bar .button:disabled:hover {
+  background: var(--border);
+  transform: none;
+}
+
+.bk-action-group-top .button:disabled {
+  opacity: 1;
+  cursor: not-allowed;
+  background: var(--border);
+  color: var(--text-secondary);
+  box-shadow: none;
+  border-color: var(--border);
+}
+
+.bk-action-group-top .button:disabled:hover {
+  background: var(--border);
+  transform: none;
+}
+
+.bk-action-form .button:disabled {
+  opacity: 1;
+  cursor: not-allowed;
+  background: var(--border);
+  color: var(--text-secondary);
+  box-shadow: none;
+  border-color: var(--border);
+}
+
+.bk-action-form .button:disabled:hover {
+  background: var(--border);
+  transform: none;
+}
+
+/* Requirement hint near disabled controls */
+.bk-requirement-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: var(--text-secondary);
+  background: var(--accent);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.bk-requirement-hint svg {
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  color: var(--primary);
 }
 
 /* Patient info display as text (not disabled inputs) */

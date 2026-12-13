@@ -13,7 +13,10 @@ vi.mock("../context/AuthContext", () => ({
   useAuth: () => ({ user: auth.user, logout: auth.logout }),
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function renderLayout(path: string) {
   return render(
@@ -33,10 +36,19 @@ function user(role: Role, firstName = "Alikhan", lastName = "Sagyn"): User {
   };
 }
 
+function useCompactViewport() {
+  vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+}
+
 describe("shared header", () => {
   beforeEach(() => {
     auth.user = null;
     auth.logout.mockReset();
+    window.localStorage.clear();
   });
 
   it("keeps avatar initials separate from the abbreviated profile name", () => {
@@ -81,6 +93,61 @@ describe("shared header", () => {
     expect(screen.getByRole("link", { name: "Profile: Alikhan S." })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(auth.logout).toHaveBeenCalledOnce();
+  });
+
+  it("anchors the collapse control outside the clipped sidebar and labels collapsed navigation", () => {
+    auth.user = user("PATIENT");
+    renderLayout("/dashboard");
+
+    const shell = document.querySelector(".hp-shell");
+    const sidebar = document.querySelector(".hp-sidebar");
+    const sidebarTop = document.querySelector(".hp-sidebar-top");
+    const collapse = screen.getByRole("button", { name: "Collapse sidebar" });
+    expect(collapse.parentElement).toBe(shell);
+    expect(sidebar?.contains(collapse)).toBe(false);
+    expect(sidebarTop?.firstElementChild).toHaveClass("hp-brand");
+
+    fireEvent.click(collapse);
+
+    expect(screen.getByRole("button", { name: "Expand sidebar" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute("title", "Dashboard");
+    expect(screen.getByRole("link", { name: "Profile: Alikhan S." })).toHaveAttribute("title", "Profile");
+    expect(screen.getByRole("button", { name: "Sign out" })).toHaveAttribute("title", "Sign out");
+    expect(window.localStorage.getItem("hp_sidebar_collapsed")).toBe("1");
+  });
+
+  it("preserves mobile drawer open and close controls for front-desk users", () => {
+    useCompactViewport();
+    auth.user = user("FRONT_DESK");
+    renderLayout("/front-desk");
+
+    const open = screen.getByRole("button", { name: "Open navigation menu" });
+    const sidebar = document.querySelector(".hp-sidebar");
+    expect(sidebar).toHaveAttribute("inert");
+
+    fireEvent.click(open);
+
+    const close = screen.getByRole("button", { name: "Close navigation menu" });
+    expect(sidebar).not.toHaveAttribute("inert");
+    expect(close).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Menu" })).toHaveClass("hp-mobile-menu-title");
+    expect(screen.queryByText("Menu", { selector: ".hp-nav-label" })).not.toBeInTheDocument();
+    expect(open).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: "Front desk" })).toHaveAttribute("href", "/front-desk");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(sidebar).toHaveAttribute("inert");
+    expect(open).toHaveAttribute("aria-expanded", "false");
+    expect(open).toHaveFocus();
+
+    fireEvent.click(open);
+    fireEvent.click(screen.getByRole("button", { name: "Close navigation menu" }));
+    expect(sidebar).toHaveAttribute("inert");
+    expect(open).toHaveFocus();
+
+    fireEvent.click(open);
+    fireEvent.click(document.querySelector(".hp-scrim")!);
+    expect(open).toHaveAttribute("aria-expanded", "false");
+    expect(open).toHaveFocus();
   });
 
   it("does not render malformed names when authenticated profile fields are blank", () => {

@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { Role } from "../lib/api";
@@ -79,8 +79,26 @@ function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(readCollapsed);
-  const close = () => setOpen(false);
+  const compact = useCompactHeader();
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    if (open && compact) menuButtonRef.current?.focus();
+    setOpen(false);
+  };
   useEffect(close, [location.pathname]);
+  useEffect(() => {
+    if (!open || !compact) return;
+    closeButtonRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      menuButtonRef.current?.focus();
+      setOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open, compact]);
   if (!user) return null;
   const items = user.role === "DOCTOR" && user.doctorVerificationStatus && user.doctorVerificationStatus!=="APPROVED" ? [{to:"/doctor/application",label:"Application status",icon:"shield" as IconName},{to:"/profile",label:"My profile",icon:"user" as IconName}] : NAV_BY_ROLE[user.role] ?? [];
   const displayName = formatUserDisplayName(user.firstName, user.lastName);
@@ -95,7 +113,7 @@ function AppShell({ children }: { children: ReactNode }) {
 
   const sections = Array.from(new Set(items.flatMap((item) => item.section ? [item.section] : [])));
   const navLink = (item: NavItem) => (
-    <NavLink key={item.to} to={item.to} end={item.end} onClick={close} className="hp-nav-link" data-tooltip={item.label}>
+    <NavLink key={item.to} to={item.to} end={item.end} onClick={close} className="hp-nav-link" title={collapsed ? item.label : undefined}>
       <Icon name={item.icon} />
       <span className="hp-hide-collapsed">{item.label}</span>
     </NavLink>
@@ -103,22 +121,20 @@ function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className={`hp-shell${open ? " is-nav-open" : ""}${collapsed ? " is-collapsed" : ""}`}>
       <a className="skip-link" href="#main-content">Skip to main content</a>
-      <aside className="hp-sidebar" id="primary-navigation" aria-label="Main navigation">
-        <button className="hp-collapse" type="button" onClick={toggleCollapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-pressed={collapsed}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={collapsed ? "m9 6 6 6-6 6" : "m15 6-6 6 6 6"} /></svg>
-        </button>
+      <aside className="hp-sidebar" id="primary-navigation" aria-label="Main navigation" aria-hidden={compact && !open} inert={compact && !open}>
         <div className="hp-sidebar-top">
           <Link className="hp-brand" to="/" onClick={close} aria-label="HappyPatient home">
             <BrandMark />
-            <span className="hp-hide-collapsed">Happy<b>Patient</b></span>
+            <span className="hp-brand-wordmark hp-hide-collapsed">Happy<b>Patient</b></span>
           </Link>
-          <button className="hp-icon-button hp-sidebar-close" type="button" aria-label="Close navigation menu" onClick={close}><Icon name="close" /></button>
+          <h2 className="hp-mobile-menu-title">Menu</h2>
+          <button ref={closeButtonRef} className="hp-icon-button hp-sidebar-close" type="button" aria-label="Close navigation menu" onClick={close}><Icon name="close" /></button>
         </div>
         <div className="hp-nav-middle">
           <div className="hp-nav-group">
-            <p className="hp-nav-label hp-hide-collapsed">Menu</p>
+            {!compact && <p className="hp-nav-label hp-hide-collapsed">Menu</p>}
             <nav className="hp-nav">
-              <NavLink to="/" end onClick={close} className="hp-nav-link" data-tooltip="Home"><Icon name="home" /><span className="hp-hide-collapsed">Home</span></NavLink>
+              <NavLink to="/" end onClick={close} className="hp-nav-link" title={collapsed ? "Home" : undefined}><Icon name="home" /><span className="hp-hide-collapsed">Home</span></NavLink>
               {items.filter((item) => !item.section).map(navLink)}
             </nav>
             {sections.map((section) => (
@@ -131,25 +147,28 @@ function AppShell({ children }: { children: ReactNode }) {
         </div>
         <div className="hp-nav-group hp-account-group">
           <p className="hp-nav-label hp-hide-collapsed">Account</p>
-          <NavLink className="fd-profile-link hp-profile" to="/profile" onClick={close} aria-label={`Profile: ${displayName}`} data-tooltip="Profile">
+          <NavLink className="fd-profile-link hp-profile" to="/profile" onClick={close} aria-label={`Profile: ${displayName}`} title={collapsed ? "Profile" : undefined}>
             <span className="user-chip" aria-hidden="true">{getUserInitials(user.firstName, user.lastName)}</span>
             <span className="hp-profile-text hp-hide-collapsed">
               <span className="fd-user-name">{displayName}</span>
               <small aria-hidden="true">View profile</small>
             </span>
           </NavLink>
-          <button className="hp-signout" type="button" onClick={() => { logout(); navigate("/login"); }} data-tooltip="Sign out">
+          <button className="hp-signout" type="button" onClick={() => { logout(); navigate("/login"); }} title={collapsed ? "Sign out" : undefined}>
             <Icon name="logout" size={20} />
             <span className="hp-hide-collapsed">Sign out</span>
           </button>
         </div>
       </aside>
+      <button className="hp-collapse" type="button" onClick={toggleCollapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-pressed={collapsed} title={collapsed ? "Expand sidebar" : undefined}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={collapsed ? "m9 6 6 6-6 6" : "m15 6-6 6 6 6"} /></svg>
+      </button>
       <button className="hp-scrim" type="button" tabIndex={-1} aria-hidden="true" onClick={close} />
 
       <div className="hp-main">
         <header className="hp-topbar">
           <div className="hp-topbar-inner">
-            <button className="hp-icon-button hp-menu-button" type="button" onClick={() => setOpen(true)} aria-label="Open navigation menu" aria-controls="primary-navigation" aria-expanded={open}><Icon name="menu" /></button>
+            <button ref={menuButtonRef} className="hp-icon-button hp-menu-button" type="button" onClick={() => setOpen(true)} aria-label="Open navigation menu" aria-controls="primary-navigation" aria-expanded={open}><Icon name="menu" /></button>
             <Breadcrumbs />
             <div className="hp-top-actions">
               <NotificationBell />

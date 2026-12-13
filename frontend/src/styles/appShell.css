@@ -1,5 +1,5 @@
 /* ===== Signed-in app shell: sidebar + top bar ===== */
-.hp-shell { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; background: var(--page-background); transition: grid-template-columns .2s ease; }
+.hp-shell { --hp-sidebar-width: 264px; position: relative; display: grid; grid-template-columns: var(--hp-sidebar-width) minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; background: var(--page-background); transition: grid-template-columns .2s ease; }
 .hp-sidebar {
   position: sticky;
   top: 0;
@@ -14,41 +14,47 @@
   overflow: hidden;
 }
 .hp-sidebar > * { flex-shrink: 0; }
-.hp-sidebar-top { display: flex; align-items: center; justify-content: space-between; padding: 0 8px; }
+.hp-sidebar-top { display: flex; align-items: center; gap: 8px; }
 .hp-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text-primary); font-size: 19px; font-weight: 600; letter-spacing: -0.03em; }
 .hp-brand b { color: var(--primary); font-weight: 700; }
 .hp-brand .fd-heart-logo { width: 36px; height: 36px; color: var(--primary); }
+.hp-mobile-menu-title { display: none; }
 .hp-nav { display: grid; gap: 4px; }
 .hp-nav-link {
-  display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 14px; border-radius: 14px;
+  display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border-radius: 14px;
   color: var(--text-secondary); font-size: 15px; font-weight: 500; transition: background .15s ease, color .15s ease;
 }
 .hp-nav-link:hover { background: var(--accent); color: var(--primary-deep); }
-.hp-nav-link.active { background: var(--primary); color: #fff; box-shadow: 0 8px 20px rgb(43 99 246 / 28%); }
+.hp-nav-link.active { background: var(--primary); color: #fff; }
+.hp-nav-link > svg, .hp-signout > svg { width: 20px; height: 20px; flex: 0 0 20px; }
 
-.hp-profile { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 16px; }
+.hp-profile { display: flex; min-height: 48px; align-items: center; gap: 12px; padding: 4px 8px; border-radius: 16px; }
 .hp-profile:hover, .hp-profile.active { background: var(--accent); }
 .hp-profile .user-chip { display: grid; width: 40px; height: 40px; flex: 0 0 40px; place-items: center; border-radius: 50%; background: var(--accent-strong); color: var(--primary-deep); font-size: 14px; font-weight: 700; }
 .hp-profile-text { display: grid; min-width: 0; }
 .hp-profile .fd-user-name { overflow: hidden; color: var(--text-primary); font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .hp-profile small { color: var(--text-secondary); font-size: 12px; }
 .hp-signout {
-  display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 14px; border: 0; border-radius: 12px;
+  display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border: 0; border-radius: 12px;
   background: transparent; color: #c2373f; font-size: 15px; font-weight: 500; cursor: pointer;
 }
 .hp-signout:hover { background: #fdecee; }
 
-/* Collapse button */
+/* Desktop toggle follows the sticky sidebar edge without scrolling out of view or being clipped. */
 .hp-collapse {
+  position: fixed;
+  top: 27px;
+  left: calc(var(--hp-sidebar-width) - 15px);
+  z-index: 45;
   display: grid;
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   place-items: center;
-  margin: 0 auto 12px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--surface);
   color: var(--text-primary);
+  box-shadow: 0 2px 8px rgb(16 27 59 / 12%);
   cursor: pointer;
 }
 .hp-collapse svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -79,16 +85,22 @@
     transition: transform .22s ease;
     box-shadow: 0 0 40px rgb(16 27 59 / 18%);
     overflow: hidden;
-    padding: 16px 14px max(20px, env(safe-area-inset-bottom));
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
   }
   .hp-shell.is-nav-open .hp-sidebar { transform: none; }
   .hp-sidebar-close, .hp-menu-button { display: grid; }
+  .hp-sidebar-top { width: 100%; min-width: 0; min-height: 44px; gap: 8px; }
+  .hp-sidebar-top .hp-brand { flex: 0 0 36px; gap: 0; }
+  .hp-sidebar-top .hp-brand-wordmark { display: none; }
+  .hp-mobile-menu-title { display: block; min-width: 0; margin: 0; color: var(--text-primary); font-size: 18px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+  .hp-sidebar-close { width: 44px; height: 44px; flex: 0 0 44px; margin-left: auto; border: 0; border-radius: 12px; background: transparent; }
+  .hp-sidebar-close:hover, .hp-sidebar-close:active { background: var(--accent); }
   .hp-scrim { position: fixed; inset: 0; z-index: 35; border: 0; background: rgb(16 27 59 / 35%); }
   .hp-shell.is-nav-open .hp-scrim { display: block; }
   .hp-topbar { padding: 14px 16px; gap: 10px; }
   .hp-content { padding: 4px 16px 40px; }
   .hp-nav-group:not(:first-child) { padding-top: 10px; }
-  .hp-signout { gap: 10px; min-height: 42px; }
+  .hp-signout { gap: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .hp-sidebar, .hp-nav-link, .hp-shell { transition: none; } }
 
@@ -122,17 +134,12 @@
 
 /* collapsed state (desktop only) */
 @media (min-width: 1101px) {
-  .hp-shell.is-collapsed { grid-template-columns: 88px minmax(0, 1fr); }
+  .hp-shell.is-collapsed { --hp-sidebar-width: 88px; grid-template-columns: var(--hp-sidebar-width) minmax(0, 1fr); }
   .is-collapsed .hp-sidebar { padding-left: 14px; padding-right: 14px; }
-  .is-collapsed .hp-hide-collapsed { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .is-collapsed .hp-hide-collapsed { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
   .is-collapsed .hp-sidebar-top { justify-content: center; padding: 0; }
   .is-collapsed .hp-nav-link, .is-collapsed .hp-signout, .is-collapsed .hp-profile { justify-content: center; padding: 0; }
   .is-collapsed .hp-nav-label { display: none; }
-  .is-collapsed [data-tooltip] { position: relative; }
-  .is-collapsed [data-tooltip]:hover::after, .is-collapsed [data-tooltip]:focus-visible::after {
-    content: attr(data-tooltip); position: absolute; left: calc(100% + 12px); top: 50%; z-index: 50; padding: 6px 10px; border-radius: 8px;
-    background: var(--text-primary); color: #fff; font-size: 13px; font-weight: 500; white-space: nowrap; transform: translateY(-50%); pointer-events: none;
-  }
 }
 .hp-nav-group { display: grid; gap: 4px; }
 .hp-nav-label { margin: 0 0 4px; padding: 0 14px; color: var(--text-secondary); font-size: 12.5px; font-weight: 500; }

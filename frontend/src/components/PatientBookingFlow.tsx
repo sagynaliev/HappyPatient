@@ -128,10 +128,15 @@ export default function PatientBookingFlow({
 
   // The patient's own prices: first or follow-up visit with this doctor, in person or online.
   const [pricing, setPricing] = useState<{ visitKind: VisitKind; prices: Record<ConsultationChannel, number|null> } | null>(null);
+  const [pricingError, setPricingError] = useState<string | null>(null);
   useEffect(() => {
     if (!doctor?.id || !patient || rescheduleFrom) return;
     let active = true;
-    authApi.consultationPrices(doctor.id).then((result) => { if (active) setPricing(result); }).catch(() => undefined);
+    setPricingError(null);
+    authApi.consultationPrices(doctor.id)
+      .then((result) => { if (active) setPricing(result); })
+      .catch((err: unknown) => { if (active) setPricingError(err instanceof Error ? err.message : 'Failed to load pricing'); })
+      .finally(() => { if (active) {} });
     return () => { active = false; };
   }, [doctor?.id, patient, rescheduleFrom]);
   const [detailsConfirmed, setDetailsConfirmed] = useState(false);
@@ -406,7 +411,7 @@ export default function PatientBookingFlow({
                   )}
                 </div>
                 <div className="bk-action-group-top">
-                  {step > 1 && (
+                  {!bookingSuccess && step > 1 && (
                     <button
                       className="button button-outline"
                       type="button"
@@ -431,24 +436,64 @@ export default function PatientBookingFlow({
                       <Link className="button" to="/appointments">View my appointments</Link>
                     </>
                   ) : step === 4 ? (
-                    <form className="bk-action-form" onSubmit={onConfirm}>
-                      <button className="button" type="submit" disabled={busy || refreshing || !selectedSlot || !patientDetailsValid || (!isReschedule && (!pricing || pricing.prices[effectiveChannel] === null))}>
-                        {busy ? "Confirming…" : "Confirm Appointment"}
-                      </button>
-                    </form>
+                    <>
+                      <form className="bk-action-form" onSubmit={onConfirm}>
+                        <button className="button" type="submit" disabled={busy || refreshing || !selectedSlot || !patientDetailsValid || (!isReschedule && (!pricing || pricing.prices[effectiveChannel] === null))}>
+                          {busy ? "Confirming…" : "Confirm Appointment"}
+                        </button>
+                      </form>
+                      {!patientDetailsValid && (
+                        <p className="bk-requirement-hint" aria-live="polite">
+                          <Icon name="info" size={14} />
+                          <span>Complete your contact details and visit reason, then confirm the checkbox to proceed.</span>
+                        </p>
+                      )}
+                      {patientDetailsValid && selectedSlot && !isReschedule && (!pricing || pricing.prices[effectiveChannel] === null) && pricingError && (
+                        <p className="bk-requirement-hint" aria-live="polite">
+                          <Icon name="warning" size={14} />
+                          <span>Pricing unavailable: {pricingError}. <button type="button" className="text-link" onClick={() => { if (doctor?.id && patient) { setPricingError(null); authApi.consultationPrices(doctor.id).then((result) => setPricing(result)).catch((err: unknown) => setPricingError(err instanceof Error ? err.message : 'Failed to load pricing')); } }}>Retry</button></span>
+                        </p>
+                      )}
+                      {patientDetailsValid && selectedSlot && !isReschedule && (!pricing || pricing.prices[effectiveChannel] === null) && !pricingError && (
+                        <p className="bk-requirement-hint" aria-live="polite">
+                          <Icon name="info" size={14} />
+                          <span>Loading consultation price…</span>
+                        </p>
+                      )}
+                    </>
                   ) : (
-                    <button
-                      className="button"
-                      type="button"
-                      disabled={
-                        step === 1 ? !effectiveChannel
-                        : step === 2 ? !selectedSlot
-                        : !patientDetailsValid
-                      }
-                      onClick={() => goToStep(Math.min(4, step + 1) as BookingStep)}
-                    >
-                      Continue
-                    </button>
+                    <>
+                      <button
+                        className="button"
+                        type="button"
+                        disabled={
+                          step === 1 ? !effectiveChannel
+                          : step === 2 ? !selectedSlot
+                          : !patientDetailsValid
+                        }
+                        onClick={() => goToStep(Math.min(4, step + 1) as BookingStep)}
+                      >
+                        Continue
+                      </button>
+                      {step === 1 && !effectiveChannel && (
+                        <p className="bk-requirement-hint" aria-live="polite">
+                          <Icon name="info" size={14} />
+                          <span>Select a consultation type to continue.</span>
+                        </p>
+                      )}
+                      {step === 2 && !selectedSlot && (
+                        <p className="bk-requirement-hint" aria-live="polite">
+                          <Icon name="info" size={14} />
+                          <span>Choose a date and an available time slot to continue.</span>
+                        </p>
+                      )}
+                      {step === 3 && !patientDetailsValid && (
+                        <p className="bk-requirement-hint" aria-live="polite">
+                          <Icon name="info" size={14} />
+                          <span>Enter a visit reason and confirm your details are correct to continue.</span>
+                        </p>
+                      )}
+                    </>
                   )}
                 </div>
               </div>

@@ -215,7 +215,11 @@ export default function DoctorProfilePage() {
                   </span>
                 </label>
               </fieldset>
-              <p className="dp-clinic">Choose an available date and time.</p>
+              <p className="dp-clinic">
+                {selectedChannel
+                  ? "Choose an available date and time."
+                  : "Select In-person or Online above before choosing a time."}
+              </p>
               <span className="fd-status-badge fd-status-neutral">In-person or online · 30 minutes</span>
               {availabilityError && (
                 <div className="dp-inline-error" role="alert">
@@ -237,6 +241,7 @@ export default function DoctorProfilePage() {
                   slots={selectedDaySlots}
                   selectedSlotId={selectedSlotId}
                   onSelect={(slot) => setSelectedSlotId(slot.id)}
+                  disabled={!selectedChannel}
                   compact
                 />
               )}

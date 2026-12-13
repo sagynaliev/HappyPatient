@@ -28,6 +28,7 @@ const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const DoctorSchedulePage = lazy(() => import("./pages/DoctorSchedulePage"));
 const DoctorVisitPage = lazy(() => import("./pages/DoctorVisitPage"));
 const DoctorVisitsPage = lazy(() => import("./pages/DoctorVisitsPage"));
+const AppointmentConfirmation = lazy(() => import("./pages/AppointmentConfirmation"));
 import { LegacyDoctorAppointments } from "./components/RouteGuards";
 const DoctorDashboard = lazy(() => import("./pages/DoctorDashboard"));
 const FrontDeskPage = lazy(() => import("./pages/FrontDeskPage"));
@@ -63,6 +64,7 @@ void syncAppClock().finally(() => createRoot(document.getElementById("root")!).r
               <Route path="/profile" element={<ProfilePage />} />
               <Route element={<ProtectedRoute roles={["PATIENT"]} />}>
                 <Route path="/appointments" element={<PatientAppointments />} />
+                <Route path="/appointments/:appointmentId" element={<AppointmentConfirmation />} />
                 <Route path="/medical-history" element={<MedicalHistoryPage />} />
               </Route>
               <Route element={<ProtectedRoute roles={["MANAGER"]} />}>

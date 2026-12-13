@@ -109,4 +109,15 @@ describe("doctor profile and inline booking", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry availability" }));
     await waitFor(() => expect(authApi.getSchedule).toHaveBeenCalledTimes(2));
   });
+
+  it("requires an explicit consultation channel before selecting a time slot", async () => {
+    renderProfile();
+
+    const slotButton = await screen.findByRole("button", { name: "10:00–10:30, available" });
+    expect(slotButton).toBeDisabled();
+    expect(screen.getByText("Select In-person or Online above before choosing a time.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: /Online/ }));
+    expect(slotButton).toBeEnabled();
+  });
 });

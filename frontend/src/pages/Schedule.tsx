@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import PatientBookingFlow from "../components/PatientBookingFlow";
 import DoctorLocation from "../components/DoctorLocation";
@@ -66,6 +66,7 @@ function getWeekDates(weekDate: string, selectedWeekdays: number[]) {
 export default function Schedule() {
   const { user } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { doctorId } = useParams();
   const rescheduleId = searchParams.get("reschedule");
@@ -382,6 +383,8 @@ export default function Schedule() {
       clearSlotSelection();
       setMessage("Appointment booked.");
       setVisitPurpose("");
+      // Navigate to the stable confirmation URL
+      navigate(`/appointments/${encodeURIComponent(bookedSlot.id)}`, { replace: true });
     } catch (err) {
       if (typeof err === "object" && err !== null && "status" in err && err.status === 409) {
         setError("That time is no longer available. Choose another available time.");

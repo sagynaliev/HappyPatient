@@ -148,6 +148,30 @@ router.patch('/me', requireAuth, async (req, res) => {
   const doctor = user.role === Role.DOCTOR ? await prisma.doctor.findUnique({ where: { userId: user.id }, select: { verificationStatus: true } }) : null;
   res.json({ user: { ...maskedProfile(user), doctorVerificationStatus: doctor?.verificationStatus ?? null } });
 });
+router.get('/me/appointments/:appointmentId', requireAuth, requireRole(Role.PATIENT), async (req, res) => {
+  const appointmentId = Array.isArray(req.params.appointmentId) ? req.params.appointmentId[0] : req.params.appointmentId;
+  const appointment = await prisma.scheduleSlot.findFirst({
+    where: { id: appointmentId, patientId: req.user!.id },
+    select: {
+      id: true, startAt: true, endAt: true, status: true, visitPurpose: true, consultationType: true, checkedInAt: true, bookedAt: true, consultationPriceKzt: true, consultationRuleId: true, place: true, updatedAt: true, doctorId: true,
+      doctor: { select: { id: true, office: true, consultationFee: true, categoryId: true, category: { select: { name: true } }, user: { select: { firstName: true, lastName: true } } } },
+    },
+  });
+  if (!appointment) return res.status(404).json({ error: 'Appointment not found.' });
+  const price = await listPrices([appointment], req.user!.id).catch(() => new Map<string, number>());
+  res.json({
+    ...appointment,
+    priceKzt: price.has(appointment.id) ? price.get(appointment.id) : null,
+    reference: appointmentReference(appointment.id),
+    doctor: {
+      id: appointment.doctor.id,
+      name: `Dr. ${appointment.doctor.user.firstName} ${appointment.doctor.user.lastName}`,
+      specialty: appointment.doctor.category.name,
+      office: visitPlaceSnapshot(appointment.place, appointment.doctor).office,
+      consultationFee: appointment.doctor.consultationFee,
+    },
+  });
+});
 router.get('/me/appointments', requireAuth, requireRole(Role.PATIENT), async (req, res) => {
   const [appointments, cancelledRows, missed] = await Promise.all([
     prisma.scheduleSlot.findMany({
