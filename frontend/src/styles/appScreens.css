@@ -976,3 +976,12 @@
   .bk-action-form .button { width: 100%; }
   .bk-action-group-top .button { padding: 10px 12px; font-size: 13px; white-space: normal; text-align: center; }
 }
+
+/* Keep help below the action row instead of squeezing prices and buttons. */
+.bk-action-bar-top:has(.bk-requirement-hint) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; }
+.bk-action-bar-top:has(.bk-requirement-hint) .bk-action-group-top { display: contents; }
+.bk-action-bar-top .bk-requirement-hint { grid-column: 1 / -1; margin: 0; padding: 8px 0 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; }
+@media (max-width: 540px) {
+  .bk-action-bar-top:has(.bk-requirement-hint) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bk-action-bar-top:has(.bk-requirement-hint) .bk-action-summary { grid-column: 1 / -1; flex-wrap: wrap; }
+}

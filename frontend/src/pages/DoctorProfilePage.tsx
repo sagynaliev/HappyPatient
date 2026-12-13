@@ -5,6 +5,7 @@ import AvailabilityCalendar, { slotDateInAlmaty } from "../components/Availabili
 import { TimeSlotGrid } from "../components/AvailabilityCalendar";
 import { useAuth } from "../context/AuthContext";
 import { api, authApi, Doctor, ScheduleSlot } from "../lib/api";
+import { Icon } from "../components/Icons";
 import DoctorLocation from "../components/DoctorLocation";
 import { doctorLocationText } from "../lib/doctorLocation";
 import "../styles/findDoctor.css";
@@ -81,12 +82,13 @@ export default function DoctorProfilePage() {
   }, [availabilityRetry, doctor, user?.role]);
 
   useEffect(() => {
-    const firstOpen = availabilitySlots.find((slot) => slot.status === "FREE" && Date.parse(slot.startAt) > Date.now());
-    if (!selectedDate && firstOpen) setSelectedDate(slotDateInAlmaty(firstOpen.startAt));
     if (selectedSlotId && !availabilitySlots.some((slot) => slot.id === selectedSlotId && slot.status === "FREE")) {
       setSelectedSlotId("");
     }
   }, [availabilitySlots, selectedDate, selectedSlotId]);
+
+  const firstAvailableSlot = availabilitySlots.find(slot => slot.status === "FREE" && Date.parse(slot.startAt) > Date.now());
+  const calendarDisplayDate = firstAvailableSlot ? slotDateInAlmaty(firstAvailableSlot.startAt) : slotDateInAlmaty(new Date().toISOString());
 
   const selectedDaySlots = useMemo(
     () => availabilitySlots.filter((slot) => slotDateInAlmaty(slot.startAt) === selectedDate),
@@ -147,6 +149,7 @@ export default function DoctorProfilePage() {
     selectedSlotId: selectedSlot?.id,
   };
   const canBook = user?.role === "PATIENT";
+  const completeSelection = Boolean(selectedChannel && selectedDate && selectedSlot && !availabilityLoading && !availabilityError);
   const hasUpcomingAvailability = availabilitySlots.some((slot) => slot.status === "FREE" && Date.parse(slot.startAt) > Date.now());
   const backPath = location.search ? `/search${location.search}` : "/search";
 
@@ -201,7 +204,7 @@ export default function DoctorProfilePage() {
                 <label className="dp-channel-label">
                   <input type="radio" name="channel" value="in-person" checked={selectedChannel === "in-person"} onChange={() => setSelectedChannel("in-person")} />
                   <span className="dp-channel-option">
-                    <span className="dp-channel-icon" aria-hidden="true">🏥</span>
+                    <span className="dp-channel-icon" aria-hidden="true"><Icon name="pin" size={20} /></span>
                     <span>In-person</span>
                     <span className="dp-channel-desc">Visit the clinic</span>
                   </span>
@@ -209,7 +212,7 @@ export default function DoctorProfilePage() {
                 <label className="dp-channel-label">
                   <input type="radio" name="channel" value="online" checked={selectedChannel === "online"} onChange={() => setSelectedChannel("online")} />
                   <span className="dp-channel-option">
-                    <span className="dp-channel-icon" aria-hidden="true">💻</span>
+                    <span className="dp-channel-icon" aria-hidden="true"><Icon name="video" size={20} /></span>
                     <span>Online</span>
                     <span className="dp-channel-desc">Video call</span>
                   </span>
@@ -227,7 +230,7 @@ export default function DoctorProfilePage() {
                   <button className="dp-inline-retry" type="button" onClick={() => setAvailabilityRetry((attempt) => attempt + 1)}>Retry availability</button>
                 </div>
               )}
-              <AvailabilityCalendar slots={availabilitySlots} selectedDate={selectedDate} displayDate={slotDateInAlmaty(new Date().toISOString())} onDateChange={(date) => {
+              <AvailabilityCalendar disabled={!selectedChannel || availabilityLoading} slots={availabilitySlots} selectedDate={selectedDate} displayDate={calendarDisplayDate} onDateChange={(date) => {
                 setSelectedDate(date);
                 setSelectedSlotId("");
               }} compact />
@@ -245,12 +248,14 @@ export default function DoctorProfilePage() {
                   compact
                 />
               )}
+              {canBook && <p id="dp-selection-hint" className="dp-selection-hint" aria-live="polite">{!selectedChannel ? "Choose a consultation type first." : !selectedDate ? "Choose an available date." : !selectedSlot ? "Choose an available time." : "Your selection is ready. Continue to patient details."}</p>}
               {canBook ? (
                 <button
                   className="dp-book-button"
                   type="button"
-                  disabled={availabilityLoading}
-                  onClick={() => navigate(schedulePath, { state: bookingState })}
+                  disabled={!completeSelection}
+                  aria-describedby="dp-selection-hint"
+                  onClick={() => { if (completeSelection) navigate(schedulePath, { state: bookingState }); }}
                 >
                   Book Appointment
                 </button>

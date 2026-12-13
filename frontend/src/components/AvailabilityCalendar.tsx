@@ -38,6 +38,7 @@ type AvailabilityCalendarProps = {
   displayDate?: string;
   onDateChange: (date: string) => void;
   compact?: boolean;
+  disabled?: boolean;
 };
 
 export default function AvailabilityCalendar({
@@ -46,6 +47,7 @@ export default function AvailabilityCalendar({
   displayDate,
   onDateChange,
   compact = false,
+  disabled = false,
 }: AvailabilityCalendarProps) {
   const calendarRef = useRef<HTMLDivElement>(null);
   const calendarDate = selectedDate || displayDate || slotDateInAlmaty(new Date().toISOString());
@@ -79,6 +81,7 @@ export default function AvailabilityCalendar({
   }
 
   function onGridKeyDown(event: KeyboardEvent<HTMLButtonElement>, currentDate: string) {
+    if (disabled) return;
     if (event.key === "PageUp" || event.key === "PageDown") {
       event.preventDefault();
       changeMonth(event.key === "PageUp" ? -1 : 1);
@@ -107,11 +110,11 @@ export default function AvailabilityCalendar({
   return (
     <section className={`bk-calendar${compact ? " bk-calendar--compact" : ""}`} aria-label="Appointment availability">
       <div className="bk-calendar-header">
-        <button type="button" aria-label="Previous month" onClick={() => changeMonth(-1)}>
+        <button type="button" aria-label="Previous month" disabled={disabled} onClick={() => changeMonth(-1)}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 4-6 6 6 6" /></svg>
         </button>
         <h3>{monthLabel}</h3>
-        <button type="button" aria-label="Next month" onClick={() => changeMonth(1)}>
+        <button type="button" aria-label="Next month" disabled={disabled} onClick={() => changeMonth(1)}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 4 6 6-6 6" /></svg>
         </button>
       </div>
@@ -130,7 +133,7 @@ export default function AvailabilityCalendar({
               <button
                 className={`bk-calendar-day${available ? " is-available" : ""}${selected ? " is-selected" : ""}`}
                 type="button"
-                disabled={!available}
+                disabled={disabled || !available}
                 aria-label={`${label}${available ? ", appointments available" : ", unavailable"}`}
                 aria-pressed={selected}
                 data-date={value}

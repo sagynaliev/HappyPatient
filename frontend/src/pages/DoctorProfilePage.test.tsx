@@ -74,6 +74,7 @@ describe("doctor profile and inline booking", () => {
     expect(screen.getByText("Reviews are not available from the current doctor service.")).not.toBeNull();
 
     fireEvent.click(screen.getByRole("radio", { name: /In-person/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /11 May 2099, appointments available/ }));
     fireEvent.click(await screen.findByRole("button", { name: "10:00–10:30, available" }));
     fireEvent.click(screen.getByRole("button", { name: "Book Appointment" }));
 
@@ -81,19 +82,29 @@ describe("doctor profile and inline booking", () => {
     expect(vi.mocked(api)).not.toHaveBeenCalled();
   });
 
-  it.each([
-    { channel: null, expectedStep: "1" },
-    { channel: "Online", expectedStep: "2" },
-  ])("continues an incomplete profile selection at step $expectedStep without losing the date", async ({ channel, expectedStep }) => {
+  it.each(["In-person", "Online"])("requires type, date and time before continuing with %s", async channel => {
     renderProfile();
-    await screen.findByRole("button", { name: "10:00–10:30, available" });
-    if (channel) fireEvent.click(screen.getByRole("radio", { name: /Online/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Book Appointment" }));
+    const day = await screen.findByRole("button", { name: /11 May 2099, appointments available/ });
+    const book = screen.getByRole("button", { name: "Book Appointment" });
+    expect(day).toBeDisabled();
+    expect(book).toBeDisabled();
+    fireEvent.click(day);
+    fireEvent.click(book);
+    expect(screen.queryByTestId("booking-destination")).toBeNull();
+    expect(day).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(screen.getByRole("radio", { name: new RegExp(channel) }));
+    expect(day).toBeEnabled();
+    expect(book).toBeDisabled();
+    fireEvent.click(day);
+    expect(book).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "10:00–10:30, available" }));
+    expect(book).toBeEnabled();
+    fireEvent.click(book);
     const query = new URLSearchParams(screen.getByTestId("booking-destination").textContent!.split("?")[1]);
-    expect(query.get("step")).toBe(expectedStep);
+    expect(query.get("step")).toBe("3");
+    expect(query.get("channel")).toBe(channel === "Online" ? "online" : "in-person");
     expect(query.get("date")).toBe("2099-05-11");
-    expect(query.get("channel")).toBe(channel ? "online" : null);
-    expect(query.get("slot")).toBeNull();
+    expect(query.get("slot")).toBe("slot-1");
   });
 
   it("offers a retry when schedule availability fails", async () => {
@@ -110,14 +121,22 @@ describe("doctor profile and inline booking", () => {
     await waitFor(() => expect(authApi.getSchedule).toHaveBeenCalledTimes(2));
   });
 
-  it("requires an explicit consultation channel before selecting a time slot", async () => {
+  it("clears the selected time when the patient changes the date", async () => {
+    vi.mocked(authApi.getSchedule).mockResolvedValue({
+      doctor: { id: doctor.id, office: doctor.office, category: { name: doctor.category.name } },
+      slots: [
+        { id: "slot-1", startAt: "2099-05-11T05:00:00Z", endAt: "2099-05-11T05:30:00Z", status: "FREE" },
+        { id: "slot-2", startAt: "2099-05-12T05:00:00Z", endAt: "2099-05-12T05:30:00Z", status: "FREE" },
+      ],
+    });
     renderProfile();
-
-    const slotButton = await screen.findByRole("button", { name: "10:00–10:30, available" });
-    expect(slotButton).toBeDisabled();
-    expect(screen.getByText("Select In-person or Online above before choosing a time.")).toBeInTheDocument();
-
     fireEvent.click(screen.getByRole("radio", { name: /Online/ }));
-    expect(slotButton).toBeEnabled();
+    fireEvent.click(await screen.findByRole("button", { name: /11 May 2099, appointments available/ }));
+    fireEvent.click(screen.getByRole("button", { name: "10:00–10:30, available" }));
+    expect(screen.getByRole("button", { name: "Book Appointment" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: /12 May 2099, appointments available/ }));
+    expect(screen.getByRole("button", { name: "Book Appointment" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "10:00–10:30, available" }));
+    expect(screen.getByRole("button", { name: "Book Appointment" })).toBeEnabled();
   });
 });

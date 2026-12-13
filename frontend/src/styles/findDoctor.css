@@ -1442,3 +1442,12 @@
 
 /* Many free times scroll inside the booking card, so it stays one screen tall beside the profile. */
 .dp-widget .bk-slot-grid--compact { max-height: 160px; overflow-y: auto; padding: 2px 4px 2px 2px; overscroll-behavior: contain; }
+
+/* Explicit consultation → date → time selection. */
+.dp-channel-label:has(input:checked) { border-color: var(--primary); background: var(--accent); }
+.dp-channel-label .dp-channel-option { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 3px 10px; align-items: center; flex: 1; min-width: 0; }
+.dp-channel-option .dp-channel-icon { grid-row: 1 / 3; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--accent); color: var(--primary); }
+.dp-channel-option .dp-channel-desc { grid-column: 2; }
+.dp-selection-hint { margin: 12px 0; color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
+.dp-widget .bk-calendar button:disabled { cursor: not-allowed; }
+.dp-widget .bk-calendar-day:disabled { background: transparent; color: var(--text-secondary); opacity: .45; }
